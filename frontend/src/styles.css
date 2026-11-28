@@ -37,7 +37,7 @@ body {
 }
 
 .bb-auth-wrap {
-  min-height: 100dvh;
+  min-height: 100svh;
   display: grid;
   place-items: center;
   padding: var(--spacing-6);
@@ -225,14 +225,14 @@ button,
 /* Route changes are frequent, so the entrance is intentionally near-imperceptible. */
 .bb-page {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
   transition:
     opacity var(--duration-fast) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard);
 
   @starting-style {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--spacing-2));
   }
 }
 
