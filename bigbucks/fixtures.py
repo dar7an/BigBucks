@@ -10,8 +10,8 @@ import json
 from datetime import date, timedelta
 from typing import cast
 
-import numpy as np
 from werkzeug.security import generate_password_hash
+lazy import numpy as np
 
 TRADING_DAYS = 504  # ~ two years of sessions
 

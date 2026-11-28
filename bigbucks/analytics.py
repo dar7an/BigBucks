@@ -40,8 +40,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-import numpy as np
-import pandas as pd
+lazy import numpy as np
+lazy import pandas as pd
 
 from .solver import FrontierError, frontier_curve, global_min_variance
 
@@ -60,11 +60,13 @@ def daily_returns(prices: Sequence[float] | np.ndarray | pd.Series) -> np.ndarra
     p = np.asarray(prices, dtype=float)
     if p.size < 2:
         return np.array([], dtype=float)
-    out = []
-    for previous, current in zip(p[:-1], p[1:], strict=False):
-        if np.isfinite(previous) and np.isfinite(current) and previous > 0 and current > 0:
-            out.append(current / previous - 1.0)
-    return np.array(out, dtype=float)
+    valid = np.isfinite(p) & (p > 0)
+    pairs = valid[:-1] & valid[1:]
+    if not np.any(pairs):
+        return np.array([], dtype=float)
+    previous = p[:-1][pairs]
+    current = p[1:][pairs]
+    return (current / previous - 1.0).astype(float, copy=False)
 
 
 def cumulative_from_t0(prices: Sequence[float] | np.ndarray) -> np.ndarray:
@@ -108,7 +110,10 @@ def holding_period_return(daily: Sequence[float] | np.ndarray) -> float | None:
     r = r[np.isfinite(r)]
     if r.size == 0:
         return None
-    return float(np.prod(1.0 + r) - 1.0)
+    if np.any(r <= -1.0):
+        return float(np.prod(1.0 + r) - 1.0)
+    # log1p/expm1 avoids losing precision for many small daily returns.
+    return float(np.expm1(np.sum(np.log1p(r), dtype=np.float64)))
 
 
 def _iso_day(value) -> str:
@@ -229,14 +234,21 @@ def compute_metrics(
         )
     rets = returns_frame(prices)
     w = weights.reindex(rets.columns).to_numpy(dtype=float)
-    rp = rets.to_numpy(dtype=float) @ w
-    corr = rets.corr()
-    cov_a = rets.cov() * TRADING_DAYS  # ddof=1
-    mu_a = rets.mean() * TRADING_DAYS
-    sigma_p = float(np.sqrt(w @ cov_a.to_numpy(dtype=float) @ w))
-    mu_p = float(w @ mu_a.to_numpy(dtype=float))
-    cov_np = cov_a.to_numpy(dtype=float)
-    mu_np = mu_a.to_numpy(dtype=float)
+    returns_np = rets.to_numpy(dtype=float, copy=True)
+    rp = returns_np @ w
+    # The inner join has no missing values, so NumPy can use one contiguous pass
+    # for mean/covariance instead of pandas' column-wise missing-value machinery.
+    if not np.all(np.isfinite(returns_np)):
+        raise ValueError("Need finite returns in every holding to compute stable metrics.")
+    if np.any(np.var(returns_np, axis=0, ddof=1) <= 0.0):
+        raise ValueError("Need return variation in every holding to compute stable metrics.")
+    mu_daily_np = returns_np.mean(axis=0)
+    cov_daily_np = np.cov(returns_np, rowvar=False, ddof=1)
+    corr_np = np.corrcoef(returns_np, rowvar=False)
+    cov_np = cov_daily_np * TRADING_DAYS
+    mu_np = mu_daily_np * TRADING_DAYS
+    sigma_p = float(np.sqrt(w @ cov_np @ w))
+    mu_p = float(w @ mu_np)
     frontier = frontier_curve(cov_np, mu_np)
     try:
         gmv_weights, gmv_sigma = global_min_variance(cov_np)
@@ -263,9 +275,9 @@ def compute_metrics(
         last_prices=last,
         quantities=qty,
         market_values=values,
-        correlation=corr.loc[tickers, tickers].values.tolist(),
-        covariance_annual=cov_a.loc[tickers, tickers].values.tolist(),
-        expected_returns=[float(mu_a[t]) for t in tickers],
+        correlation=np.asarray(corr_np).tolist(),
+        covariance_annual=np.asarray(cov_np).tolist(),
+        expected_returns=[float(x) for x in mu_np],
         portfolio_return_annual=mu_p,
         portfolio_vol_annual=sigma_p if np.isfinite(sigma_p) else None,
         holding_period_return=holding_period_return(rp),

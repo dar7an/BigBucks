@@ -178,3 +178,58 @@ def test_alpha_vantage_parser_skips_invalid_and_falls_back_to_close():
     )
     assert len(rows) == 1
     assert rows[0]["adj_close_price"] == pytest.approx(100.5)
+
+
+def test_frontier_weights_satisfy_constraints_and_gmv_is_minimal():
+    from bigbucks.solver import frontier_curve, global_min_variance
+
+    cov = np.array([[0.04, 0.006, 0.002], [0.006, 0.09, 0.003], [0.002, 0.003, 0.01]])
+    mu = np.array([0.08, 0.12, 0.05])
+    target = 0.10
+    weights, sigma = min_variance_weights(cov, mu, target)
+    assert weights.sum() == pytest.approx(1.0, abs=1e-12)
+    assert weights @ mu == pytest.approx(target, abs=1e-12)
+    assert sigma == pytest.approx(np.sqrt(weights @ cov @ weights), rel=1e-12)
+
+    gmv_weights, gmv_sigma = global_min_variance(cov)
+    gmv_return = float(gmv_weights @ mu)
+    at_gmv, sigma_at_gmv = min_variance_weights(cov, mu, gmv_return)
+    assert sigma_at_gmv == pytest.approx(gmv_sigma, rel=1e-10)
+    assert np.allclose(at_gmv, gmv_weights, atol=1e-10)
+    for r in [0.0, 0.08, 0.2]:
+        assert min_variance_weights(cov, mu, r)[1] >= gmv_sigma - 1e-12
+
+    curve = frontier_curve(cov, mu, points=9)
+    assert len(curve) == 9
+    assert all(np.isfinite(x) and np.isfinite(y) and x >= 0 for x, y in curve)
+
+
+def test_holding_period_log_compounding_is_accurate_for_small_returns():
+    r = np.full(1000, 1e-8)
+    expected = np.prod(1.0 + r) - 1.0
+    got = holding_period_return(r)
+    assert got == pytest.approx(expected, rel=1e-13)
+    assert np.isfinite(got)
+
+
+def test_frontier_rejects_unreliable_inputs():
+    from bigbucks.solver import FrontierError, frontier_curve, global_min_variance
+
+    with pytest.raises(FrontierError, match="not symmetric"):
+        global_min_variance(np.array([[1.0, 0.2], [0.0, 1.0]]))
+    with pytest.raises(FrontierError, match="positive semidefinite"):
+        global_min_variance(np.array([[1.0, 2.0], [2.0, 1.0]]))
+    with pytest.raises(FrontierError, match="ill-conditioned|singular"):
+        global_min_variance(np.array([[1.0, 1.0], [1.0, 1.0]]))
+    with pytest.raises(FrontierError, match="finite"):
+        min_variance_weights(np.eye(2), np.array([np.nan, 0.1]), 0.1)
+    with pytest.raises(FrontierError, match="Target return"):
+        min_variance_weights(np.eye(2), np.array([0.1, 0.2]), np.inf)
+    with pytest.raises(FrontierError, match="degenerate"):
+        min_variance_weights(np.eye(2), np.array([0.1, 0.1]), 0.1)
+    assert frontier_curve(np.eye(2), np.array([0.1, 0.1])) == []
+
+
+def test_daily_returns_does_not_invent_returns_across_invalid_gaps():
+    assert daily_returns([100.0, np.nan, 110.0]).size == 0
+    np.testing.assert_allclose(daily_returns([100.0, 110.0, 0.0, 121.0]), [0.1])

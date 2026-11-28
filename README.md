@@ -8,10 +8,10 @@ It is **not** a brokerage and not investment advice. There are no commissions, t
 
 ## Quick start
 
-You need Python 3.12 or newer. No market-data key is needed for the default offline mode.
+You need Python 3.15 or newer. No market-data key is needed for the default offline mode.
 
 ```bash
-python3 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # optional locally; required practice for deployment
@@ -52,7 +52,7 @@ Flask blueprints ── auth, account, home, search, trade, metrics, history, ad
 SQLite database (WAL mode, parameterized SQL)
 ```
 
-The design is intentionally small. It uses Flask, Jinja, SQLite, NumPy, pandas, and vendored Chart.js. It does not require Docker, Redis, JavaScript build tools, an ORM, or a background worker.
+The design is intentionally small. It uses Python 3.15 lazy imports for the numerical stack, Flask, Jinja, SQLite, NumPy, pandas, and vendored Chart.js 4.6.2. It does not require Docker, Redis, JavaScript build tools, an ORM, or a background worker.
 
 ## Market data: honest limits
 
@@ -131,7 +131,7 @@ product of (1 + r(p,t)) - 1
 
 This assumes today's weights were rebalanced every day in the past. It is a teaching back-cast, not the actual performance of the account.
 
-Annualized mean return is `mean(daily returns) × 252`. Covariance is pandas sample covariance (`ddof=1`) multiplied by 252. Holdings volatility is `sqrt(w′Σw)`.
+Annualized mean return is `mean(daily returns) × 252`. Covariance is a NumPy sample covariance (`ddof=1`) multiplied by 252. Compounded returns use `log1p`/`expm1`, which preserves accuracy when many daily moves are very small. Holdings volatility is `sqrt(w′Σw)`.
 
 Sharpe ratio:
 
@@ -181,7 +181,7 @@ pip-audit -r requirements.txt
 pytest --cov=bigbucks --cov-report=term-missing
 ```
 
-GitHub Actions runs these checks on Python 3.12 and 3.13. Dependabot watches Python packages and GitHub Actions.
+GitHub Actions runs these checks on Python 3.15. Dependabot watches Python packages and GitHub Actions.
 
 The tests include hand-computed finance examples, all-or-nothing ledger behavior, authorization checks, CSRF behavior, login throttling, session invalidation, security headers, and analytics edge cases.
 
