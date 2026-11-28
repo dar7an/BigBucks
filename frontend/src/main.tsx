@@ -9,13 +9,16 @@ import './styles.css';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Theme} from '@astryxdesign/core/theme';
+import {ToastViewport} from '@astryxdesign/core/Toast';
 import {themes, defaultThemeSlug} from './astryx-themes';
 import App from './App';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Theme theme={themes[defaultThemeSlug]}>
-      <App />
+      <ToastViewport position="bottomEnd" maxVisible={3}>
+        <App />
+      </ToastViewport>
     </Theme>
   </StrictMode>,
 );

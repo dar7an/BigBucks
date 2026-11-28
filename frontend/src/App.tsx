@@ -14,6 +14,9 @@ import {Heading} from '@astryxdesign/core/Heading';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Table, proportional} from '@astryxdesign/core/Table';
+import {Skeleton} from '@astryxdesign/core/Skeleton';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {useToast} from '@astryxdesign/core/Toast';
 import type {TableColumn} from '@astryxdesign/core/Table';
 import {
   Area,
@@ -91,7 +94,15 @@ function useApiData<T>(loader: () => Promise<T>, deps: unknown[] = []): Load<T> 
 }
 
 function StatusText({loading, error, empty}: {loading: boolean; error: string; empty?: boolean}) {
-  if (loading) return <Text color="secondary">Loading…</Text>;
+  if (loading) {
+    return (
+      <VStack gap={3} width="100%" aria-label="Loading content">
+        <Skeleton height={28} width="42%" radius={2} />
+        <Skeleton height={120} radius={3} index={1} />
+        <Skeleton height={44} radius={2} index={2} />
+      </VStack>
+    );
+  }
   if (error) return <Banner status="error" title={error} />;
   if (empty) return <Text color="secondary">Nothing to show yet.</Text>;
   return null;
@@ -194,7 +205,7 @@ function AuthScreen({onLogin}: {onLogin: (user: User, token: string) => void}) {
                 <TextInput label="Email" type="email" value={email} onChange={setEmail} isRequired autoComplete="email" />
               </>
             )}
-            <TextInput label="Username" value={username} onChange={setUsername} isRequired autoComplete="username" onEnter={submit} />
+            <TextInput label="Username" value={username} onChange={setUsername} isRequired autoComplete="username" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} onEnter={submit} />
             <TextInput label="Password" type="password" value={password} onChange={setPassword} isRequired autoComplete={mode === 'login' ? 'current-password' : 'new-password'} onEnter={submit} />
             <Button label={mode === 'login' ? 'Sign in securely' : 'Create account'} variant="primary" size="lg" isLoading={busy} onClick={submit} />
             <HStack hAlign="center" gap={2}>
@@ -270,22 +281,22 @@ function positionColumns(): TableColumn<Position>[] {
 }
 
 function TradeTicket({onDone, compact = false}: {onDone?: (portfolio: Portfolio) => void; compact?: boolean}) {
+  const toast = useToast();
   const tickers = useApiData(api.tickers);
   const [ticker, setTicker] = useState('AAPL');
   const [quantity, setQuantity] = useState('1');
   const [side, setSide] = useState('buy');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const options = tickers.data?.tickers.length ? tickers.data.tickers : ['AAPL', 'MSFT', 'NVDA', 'SPY'];
 
   async function submit() {
     setBusy(true);
     setError('');
-    setSuccess('');
     try {
       const result = await api.trade(ticker, quantity, side);
-      setSuccess(`${side === 'buy' ? 'Bought' : 'Sold'} ${quantity} ${ticker}.`);
+      const message = `${side === 'buy' ? 'Bought' : 'Sold'} ${quantity} ${ticker}.`;
+      toast({body: message, uniqueID: 'trade'});
       onDone?.(result.portfolio);
     } catch (err) {
       setError((err as Error).message);
@@ -302,7 +313,6 @@ function TradeTicket({onDone, compact = false}: {onDone?: (portfolio: Portfolio)
           <Text color="secondary">Whole shares at the last stored close. No commissions or real money.</Text>
         </VStack>
         {error && <Banner status="error" title={error} />}
-        {success && <Banner status="success" title={success} />}
         <Selector label="Ticker" options={options} value={ticker} onChange={value => setTicker(value || 'AAPL')} hasSearch />
         <TextInput label="Shares" value={quantity} onChange={setQuantity} inputMode="numeric" isRequired />
         <Selector label="Side" options={[{value: 'buy', label: 'Buy'}, {value: 'sell', label: 'Sell'}]} value={side} onChange={value => setSide(value || 'buy')} />
@@ -375,7 +385,7 @@ function Dashboard() {
                   <VStack gap={0}><Heading level={3}>Positions</Heading><Text color="secondary">Live mark-to-market teaching book</Text></VStack>
                   <Badge label={`${positions.length} holdings`} />
                 </HStack>
-                <Table data={positions} columns={columns} idKey={p => p.ticker} density="balanced" dividers="rows" hasHover textOverflow="truncate" emptyState={<Text color="secondary">Buy your first position from the trade ticket.</Text>} />
+                <Table data={positions} columns={columns} idKey={p => p.ticker} density="balanced" dividers="rows" hasHover textOverflow="truncate" emptyState={<EmptyState title="No positions yet" description="Buy your first position from the trade ticket." isCompact />} />
               </VStack>
             </Card>
             <TradeTicket compact onDone={setLocal} />
@@ -589,12 +599,13 @@ function HistoryPage() {
   return (
     <VStack className="bb-page" padding={5} gap={5}>
       <HStack hAlign="between"><VStack gap={1}><Heading level={1}>Journal</Heading><Text color="secondary">Append-only record of every paper trade.</Text></VStack><HStack gap={2}><Button label="Newer" isDisabled={!history.data?.has_previous} onClick={() => setPage(p => Math.max(1, p - 1))} /><Button label="Older" isDisabled={!history.data?.has_next} onClick={() => setPage(p => p + 1)} /></HStack></HStack>
-      <Card padding={5}><StatusText loading={history.loading} error={history.error} />{history.data && (history.data.trades.length ? <Table data={history.data.trades} columns={columns} idKey="id" hasHover /> : <VStack padding={5} hAlign="center"><Text color="secondary">No trades yet.</Text></VStack>)}</Card>
+      <Card padding={5}><StatusText loading={history.loading} error={history.error} />{history.data && (history.data.trades.length ? <Table data={history.data.trades} columns={columns} idKey="id" hasHover /> : <EmptyState title="No trades yet" description="Your paper-trading journal will appear here after the first order." />)}</Card>
     </VStack>
   );
 }
 
 function AccountPage({user}: {user: User}) {
+  const toast = useToast();
   const [email, setEmail] = useState(user.email);
   const [emailPassword, setEmailPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -609,7 +620,9 @@ function AccountPage({user}: {user: User}) {
       await api.account(intent === 'email'
         ? {intent, email, current_password: emailPassword}
         : {intent, current_password: currentPassword, password: newPassword, password_confirm: confirmPassword});
-      setMessage(intent === 'email' ? 'Email updated.' : 'Password updated. Other sessions were signed out.');
+      const text = intent === 'email' ? 'Email updated.' : 'Password updated. Other sessions were signed out.';
+      setMessage(text);
+      toast({body: text, uniqueID: 'account'});
     } catch (err) { setError((err as Error).message); }
   }
   return (
