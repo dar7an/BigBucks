@@ -263,7 +263,7 @@ function MetricTile({label, value, detail, numeric}: {label: string; value: stri
     <Card padding={4}>
       <VStack gap={1}>
         <Text type="supporting" color="secondary">{label}</Text>
-        <Text type="display-3" weight="bold" className={`bb-number ${numeric === undefined ? '' : tone(numeric)}`}>{value}</Text>
+        <Text size="2xl" weight="bold" textWrap="nowrap" className={`bb-number ${numeric === undefined ? '' : tone(numeric)}`}>{value}</Text>
         {detail && <Text type="supporting" color="secondary">{detail}</Text>}
       </VStack>
     </Card>
