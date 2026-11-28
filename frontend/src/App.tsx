@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import type {CSSProperties} from 'react';
 import {HashRouter, Navigate, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {TopNav} from '@astryxdesign/core/TopNav';
@@ -25,9 +24,6 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  Pie,
-  PieChart,
-  Cell,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -60,8 +56,7 @@ const signedUsd = (value: number | null | undefined) =>
     ? '—'
     : `${value >= 0 ? '+' : ''}${money.format(value)}`;
 const tone = (value: number | null | undefined) => (value ?? 0) >= 0 ? 'bb-positive' : 'bb-negative';
-const chartGreen = 'var(--bb-deep-green)';
-const chartLime = 'var(--bb-lime)';
+const chartGreen = 'var(--color-data-categorical-green, #247a4d)';
 const chartBlue = 'var(--color-data-categorical-blue, #246b9e)';
 const chartRed = 'var(--color-data-categorical-red, #a84646)';
 const chartNeutral = 'var(--color-text-secondary)';
@@ -110,17 +105,6 @@ function StatusText({loading, error, empty}: {loading: boolean; error: string; e
   return null;
 }
 
-function MoneyText({value, large = false}: {value: number | null | undefined; large?: boolean}) {
-  return (
-    <Text
-      className={`bb-number ${tone(value)}`}
-      type={large ? 'display-3' : 'body'}
-      weight={large ? 'bold' : 'semibold'}
-      hasTabularNumbers>
-      {signedUsd(value)}
-    </Text>
-  );
-}
 
 function Logo() {
   return (
@@ -170,50 +154,32 @@ function AuthScreen({onLogin}: {onLogin: (user: User, token: string) => void}) {
 
   return (
     <HStack className="bb-auth-wrap">
-      <Card className="bb-auth-card" padding={0} elevation="med">
-        <HStack className="bb-grid-two" gap={0}>
-          <VStack className="bb-hero" padding={8} gap={6} vAlign="between">
-            <Logo />
-            <VStack gap={3}>
-              <Badge label="Virtual cash · Real portfolio math" variant="green" />
-              <Heading level={1} type="display-2">Invest with clarity before risking a dollar.</Heading>
-              <Text size="lg" color="secondary">
-                A polished paper-trading desk for practicing portfolio construction, measuring risk,
-                and understanding diversification with institution-grade analytics.
-              </Text>
-            </VStack>
-            <HStack gap={5} wrap="wrap">
-              <VStack gap={0}><Text type="display-3" weight="bold" className="bb-number">$1M</Text><Text color="secondary">starting cash</Text></VStack>
-              <VStack gap={0}><Text type="display-3" weight="bold" className="bb-number">252</Text><Text color="secondary">trading-day model</Text></VStack>
-              <VStack gap={0}><Text type="display-3" weight="bold" className="bb-number">0</Text><Text color="secondary">real money at risk</Text></VStack>
-            </HStack>
+      <Card className="bb-auth-card" padding={6} elevation="low">
+        <VStack gap={4}>
+          <VStack gap={1}>
+            <Heading level={1}>{mode === 'login' ? 'Log in' : 'Create an account'}</Heading>
+            <Text color="secondary">Use your BigBucks username. Demo teaching accounts are documented in the README.</Text>
           </VStack>
-          <VStack padding={6} gap={4}>
-            <VStack gap={1}>
-              <Heading level={2}>{mode === 'login' ? 'Welcome back' : 'Create your account'}</Heading>
-              <Text color="secondary">Use the local demo account or register a new student account.</Text>
-            </VStack>
-            {error && <Banner status="error" title={error} />}
-            {notice && <Banner status="success" title={notice} />}
-            {mode === 'register' && (
-              <>
-                <HStack gap={3}>
-                  <TextInput label="First name" value={firstName} onChange={setFirstName} isRequired width="100%" />
-                  <TextInput label="Last name" value={lastName} onChange={setLastName} isRequired width="100%" />
-                </HStack>
-                <TextInput label="Email" type="email" value={email} onChange={setEmail} isRequired autoComplete="email" />
-              </>
-            )}
-            <TextInput label="Username" value={username} onChange={setUsername} isRequired autoComplete="username" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} onEnter={submit} />
-            <TextInput label="Password" type="password" value={password} onChange={setPassword} isRequired autoComplete={mode === 'login' ? 'current-password' : 'new-password'} onEnter={submit} />
-            <Button label={mode === 'login' ? 'Sign in securely' : 'Create account'} variant="primary" size="lg" isLoading={busy} onClick={submit} />
-            <HStack hAlign="center" gap={2}>
-              <Text color="secondary">{mode === 'login' ? 'New to BigBucks?' : 'Already have an account?'}</Text>
-              <Button label={mode === 'login' ? 'Create one' : 'Sign in'} variant="ghost" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} />
-            </HStack>
-            <Text type="supporting" color="secondary">Demo: alice / alicepass. Paper trading only — never investment advice.</Text>
-          </VStack>
-        </HStack>
+          {error && <Banner status="error" title={error} />}
+          {notice && <Banner status="success" title={notice} />}
+          {mode === 'register' && (
+            <>
+              <HStack gap={3}>
+                <TextInput label="First name" value={firstName} onChange={setFirstName} isRequired width="100%" />
+                <TextInput label="Last name" value={lastName} onChange={setLastName} isRequired width="100%" />
+              </HStack>
+              <TextInput label="Email" type="email" value={email} onChange={setEmail} isRequired autoComplete="email" />
+            </>
+          )}
+          <TextInput label="Username" value={username} onChange={setUsername} isRequired autoComplete="username" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} onEnter={submit} />
+          <TextInput label="Password" type="password" value={password} onChange={setPassword} isRequired autoComplete={mode === 'login' ? 'current-password' : 'new-password'} onEnter={submit} />
+          <Button label={mode === 'login' ? 'Log in' : 'Create account'} variant="primary" size="lg" isLoading={busy} onClick={submit} />
+          <HStack hAlign="center" gap={2}>
+            <Text color="secondary">{mode === 'login' ? 'New here?' : 'Already have an account?'}</Text>
+            <Button label={mode === 'login' ? 'Create an account' : 'Log in'} variant="ghost" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} />
+          </HStack>
+          <Text type="supporting" color="secondary">Paper trading only — never investment advice.</Text>
+        </VStack>
       </Card>
     </HStack>
   );
@@ -261,7 +227,7 @@ function NavBar({user, onLogout}: {user: User; onLogout: () => void}) {
 
 function MetricTile({label, value, detail, numeric}: {label: string; value: string; detail?: string; numeric?: number}) {
   return (
-    <Card variant="transparent" padding={3} className="bb-metric-tile">
+    <Card className="bb-metric-tile" padding={4}>
       <VStack gap={1}>
         <Text type="supporting" color="secondary" className="bb-stat-label">{label}</Text>
         <Text size="2xl" weight="bold" textWrap="nowrap" className={`bb-number ${numeric === undefined ? '' : tone(numeric)}`}>{value}</Text>
@@ -273,11 +239,14 @@ function MetricTile({label, value, detail, numeric}: {label: string; value: stri
 
 function positionColumns(): TableColumn<Position>[] {
   return [
-    {key: 'ticker', header: 'Asset', width: proportional(2, {minWidth: 220}), renderCell: p => <VStack className="bb-asset-cell" gap={0}><Text weight="bold" className="bb-asset-symbol">{p.ticker}</Text><Text type="supporting" color="secondary" textWrap="nowrap">{p.name} · {number.format(p.quantity)} shares</Text></VStack>},
-    {key: 'last', width: proportional(1, {minWidth: 90}), header: 'Last', align: 'end', renderCell: p => <Text className="bb-number">{usd(p.last)}</Text>},
-    {key: 'market_value', width: proportional(1, {minWidth: 120}), header: 'Value', align: 'end', renderCell: p => <Text className="bb-number" weight="semibold">{usd(p.market_value)}</Text>},
-    {key: 'day_pnl', width: proportional(1, {minWidth: 100}), header: 'Day P&L', align: 'end', renderCell: p => <Text className={`bb-number ${tone(p.day_pnl)}`}>{signedUsd(p.day_pnl)}</Text>},
-    {key: 'unrealized', width: proportional(1, {minWidth: 100}), header: 'Unrealized', align: 'end', renderCell: p => <Text className={`bb-number ${tone(p.unrealized)}`}>{signedUsd(p.unrealized)}</Text>},
+    {key: 'ticker', header: 'Ticker', width: proportional(1, {minWidth: 78}), renderCell: p => <Text weight="semibold">{p.ticker}</Text>},
+    {key: 'name', header: 'Name', width: proportional(1, {minWidth: 120}), renderCell: p => <Text color="secondary" textWrap="nowrap">{p.name}</Text>},
+    {key: 'quantity', header: 'Shares', align: 'end', width: proportional(1, {minWidth: 72}), renderCell: p => <Text className="bb-number">{number.format(p.quantity)}</Text>},
+    {key: 'last', header: 'Last', align: 'end', width: proportional(1, {minWidth: 86}), renderCell: p => <Text className="bb-number">{usd(p.last)}</Text>},
+    {key: 'market_value', header: 'Market value', align: 'end', width: proportional(1, {minWidth: 128}), renderCell: p => <Text className="bb-number" weight="semibold">{usd(p.market_value)}</Text>},
+    {key: 'avg_cost', header: 'Avg cost', align: 'end', width: proportional(1, {minWidth: 90}), renderCell: p => <Text className="bb-number">{usd(p.avg_cost)}</Text>},
+    {key: 'unrealized', header: 'Unrealized', align: 'end', width: proportional(1, {minWidth: 96}), renderCell: p => <Text className={`bb-number ${tone(p.unrealized)}`}>{signedUsd(p.unrealized)}</Text>},
+    {key: 'day_pnl', header: 'Day P&L', align: 'end', width: proportional(1, {minWidth: 92}), renderCell: p => <Text className={`bb-number ${tone(p.day_pnl)}`}>{signedUsd(p.day_pnl)}</Text>},
   ];
 }
 
@@ -307,10 +276,10 @@ function TradeTicket({onDone, compact = false}: {onDone?: (portfolio: Portfolio)
   }
 
   return (
-    <Card className="bb-ticket" variant="transparent" padding={compact ? 4 : 5}>
+    <Card elevation="low" padding={compact ? 4 : 5}>
       <VStack gap={compact ? 3 : 4}>
         <VStack gap={1}>
-          <Heading level={3} className="bb-ticket-title">Trade ticket</Heading>
+          <Heading level={compact ? 4 : 3}>Order details</Heading>
           <Text color="secondary">{compact ? 'Paper fills at the last close.' : 'Whole shares at the last stored close. No commissions or real money.'}</Text>
         </VStack>
         {error && <Banner status="error" title={error} />}
@@ -326,75 +295,48 @@ function TradeTicket({onDone, compact = false}: {onDone?: (portfolio: Portfolio)
           </>
         )}
         <Selector label="Side" options={[{value: 'buy', label: 'Buy'}, {value: 'sell', label: 'Sell'}]} value={side} onChange={value => setSide(value || 'buy')} />
-        <Button label={side === 'buy' ? `Buy ${ticker}` : `Sell ${ticker}`} variant="primary" size="lg" className="bb-primary-action" isLoading={busy} onClick={submit} />
+        <Button label="Place order" variant="primary" size="lg" isLoading={busy} onClick={submit} />
       </VStack>
     </Card>
   );
 }
 
-function Dashboard() {
+function Dashboard({user}: {user: User}) {
+  const navigate = useNavigate();
   const portfolio = useApiData(api.portfolio);
-  const [local, setLocal] = useState<Portfolio | null>(null);
-  const data = local || portfolio.data;
+  const data = portfolio.data;
   const positions = data?.positions || [];
   const columns = useMemo(() => positionColumns(), []);
-  const allocation = positions.map(p => ({name: p.ticker, value: p.market_value}));
-  const allocationTotal = allocation.reduce((sum, item) => sum + item.value, 0);
+  const asOf = positions.find(p => p.as_of)?.as_of;
 
   return (
     <VStack className="bb-page" padding={5} gap={5}>
       <StatusText loading={portfolio.loading} error={portfolio.error} />
       {data && (
         <>
-          <VStack className="bb-portfolio-masthead" gap={0}>
-            <HStack className="bb-masthead-grid" gap={0}>
-              <VStack className="bb-equity-block" gap={4}>
-                <Text className="bb-eyebrow">PAPER PORTFOLIO · LAST CLOSE</Text>
-                <VStack gap={1}>
-                  <Text color="secondary">Total equity</Text>
-                  <Text className="bb-hero-number bb-number bb-serif">{usd(data.equity)}</Text>
-                </VStack>
-                <HStack className="bb-stat-ledger" gap={0}>
-                  <VStack className="bb-stat-cell" gap={0}><Text color="secondary">Cash</Text><Text weight="semibold" className="bb-number">{usd(data.cash)}</Text></VStack>
-                  <VStack className="bb-stat-cell" gap={0}><Text color="secondary">Invested</Text><Text weight="semibold" className="bb-number">{usd(data.invested)}</Text></VStack>
-                  <VStack className="bb-stat-cell" gap={0}><Text color="secondary">Total return</Text><MoneyText value={data.total_pnl} /></VStack>
-                  <VStack className="bb-stat-cell" gap={0}><Text color="secondary">Today</Text><MoneyText value={data.day_pnl} /></VStack>
-                </HStack>
-              </VStack>
-              <VStack className="bb-allocation-panel" gap={3} minHeight={180}>
-                <Heading level={2} className="bb-panel-title">Portfolio allocation</Heading>
-                {allocation.length ? (
-                  <HStack gap={4} vAlign="center" wrap="wrap">
-                    <HStack width={150} height={150}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie data={allocation} dataKey="value" nameKey="name" innerRadius={48} outerRadius={70} paddingAngle={2} strokeWidth={0}>
-                            {allocation.map((entry, index) => <Cell key={entry.name} fill={[chartGreen, chartLime, chartBlue][index % 3]} />)}
-                          </Pie>
-                          <Tooltip formatter={(v, name) => [usd(Number(v)), name]} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </HStack>
-                    <VStack gap={2}>
-                      {allocation.map((entry, index) => {
-                        const color = [chartGreen, chartLime, chartBlue][index % 3];
-                        return <HStack key={entry.name} gap={2} vAlign="center"><span className="bb-allocation-dot" style={{'--dot-color': color} as CSSProperties} /><Text weight="semibold">{entry.name}</Text><Text className="bb-number">{pct(entry.value / allocationTotal)}</Text></HStack>;
-                      })}
-                    </VStack>
-                  </HStack>
-                ) : <Text color="secondary">No positions yet.</Text>}
-              </VStack>
-            </HStack>
-          </VStack>
-          <HStack className="bb-grid-dashboard bb-workspace" gap={0}>
-            <Card className="bb-panel bb-positions" variant="transparent" padding={0}>
-              <VStack gap={4}>
-                <VStack gap={0}><Heading level={2} className="bb-panel-title">Positions</Heading><Text color="secondary">{`Live teaching book · ${positions.length} assets`}</Text></VStack>
-                <Table data={positions} columns={columns} idKey={p => p.ticker} density="balanced" dividers="rows" hasHover textOverflow="truncate" emptyState={<EmptyState title="No positions yet" description="Buy your first position from the trade ticket." isCompact />} />
-              </VStack>
-            </Card>
-            <TradeTicket compact onDone={setLocal} />
+          <HStack className="bb-page-head" hAlign="between" wrap="wrap" gap={4}>
+            <VStack gap={1}>
+              <Text className="bb-eyebrow">Portfolio</Text>
+              <Heading level={1}>Hello, {user.first_name}</Heading>
+              <Text color="secondary">Mark to market on last close{asOf ? ` · as of ${asOf}` : ''}.</Text>
+            </VStack>
+            <Button label="Place an order" variant="primary" onClick={() => navigate('/trade')} />
           </HStack>
+          <Grid className="bb-stat-grid" columns={{minWidth: 170}} gap={3}>
+            <MetricTile label="Equity" value={usd(data.equity)} />
+            <MetricTile label="Cash" value={usd(data.cash)} />
+            <MetricTile label="Holdings" value={usd(data.invested)} />
+            <MetricTile label="Total P&L" value={signedUsd(data.total_pnl)} detail={`${pct(data.total_pnl_pct)} vs ${usd(data.starting_cash)} start`} numeric={data.total_pnl} />
+          </Grid>
+          <Card className="bb-positions" padding={5}>
+            <VStack gap={4}>
+              <HStack hAlign="between" wrap="wrap" gap={2}>
+                <Heading level={2}>Holdings</Heading>
+                {positions.length > 0 && <Text color="secondary">Day P&L <Text className={`bb-number ${tone(data.day_pnl)}`}>{signedUsd(data.day_pnl)}</Text></Text>}
+              </HStack>
+              <Table data={positions} columns={columns} idKey={p => p.ticker} density="compact" dividers="rows" hasHover textOverflow="truncate" emptyState={<EmptyState title="No holdings yet" description="Search a ticker, then buy whole shares at last close." isCompact />} />
+            </VStack>
+          </Card>
         </>
       )}
     </VStack>
@@ -405,25 +347,20 @@ function TradePage() {
   const portfolio = useApiData(api.portfolio);
   return (
     <VStack className="bb-page" padding={5} gap={5}>
-      <VStack gap={1}>
-        <Heading level={1}>Trade with conviction, not consequence.</Heading>
-        <Text size="lg" color="secondary">Practice order entry against delayed stored prices while preserving cash and position discipline.</Text>
+      <VStack className="bb-page-head" gap={1}>
+        <Text className="bb-eyebrow">Trade</Text>
+        <Heading level={1}>Place an order</Heading>
+        <Text color="secondary">Whole shares at last close. Cash available {usd(portfolio.data?.cash)}.</Text>
       </VStack>
       <HStack className="bb-grid-two bb-trade-layout">
-        <VStack className="bb-trade-copy" gap={5}>
-          <Grid columns={{minWidth: 180}} gap={4}>
-            <MetricTile label="Cash available" value={usd(portfolio.data?.cash)} detail="Settled virtual cash" />
-            <MetricTile label="Equity" value={usd(portfolio.data?.equity)} detail="Cash plus market value" />
-            <MetricTile label="Invested" value={usd(portfolio.data?.invested)} detail="Current holdings" />
-          </Grid>
-          <Card padding={5}>
-            <VStack gap={3}>
-              <Heading level={3}>Order guidance</Heading>
-              <Text className="bb-rebalance-note" color="secondary">Orders fill all-or-nothing at the last stored close. You cannot use leverage, fractional shares, or sell more than you own. This makes every result easy to reconcile.</Text>
-            </VStack>
-          </Card>
-        </VStack>
         <VStack className="bb-trade-ticket-slot"><TradeTicket onDone={portfolio.reload} /></VStack>
+        <Card className="bb-muted-card" padding={5}>
+          <VStack gap={3}>
+            <Heading level={2}>How fills work</Heading>
+            <Text color="secondary">Orders fill at the last adjusted close in the stored price history. Buys debit cash; sells credit it. A fill is all-or-nothing — if cash or shares are short, nothing posts.</Text>
+            <Text color="secondary">There are no commissions, slippage, or after-hours prints. That is intentional for this course simulator.</Text>
+          </VStack>
+        </Card>
       </HStack>
     </VStack>
   );
@@ -471,10 +408,10 @@ function Markets() {
       {quote.error ? <Banner status="error" title={quote.error} /> : quote.data && (
         <HStack className="bb-grid-markets">
           <VStack gap={5}>
-            <Card variant="transparent" padding={0} className="bb-quote-header"><QuoteHeader quote={quote.data} /></Card>
-            <Card variant="transparent" padding={0} className="bb-market-section">
+            <Card padding={5} elevation="low"><QuoteHeader quote={quote.data} /></Card>
+            <Card padding={5}>
               <VStack gap={3}>
-                <Heading level={3} className="bb-section-title">Price history</Heading>
+                <Heading level={3}>Price history</Heading>
                 <HStack className="bb-chart">
                   <ResponsiveContainer width="100%" height={290}>
                     <AreaChart data={chartData} margin={{left: 0, right: 8, top: 8, bottom: 0}}>
@@ -489,9 +426,9 @@ function Markets() {
                 </HStack>
               </VStack>
             </Card>
-            <Card variant="transparent" padding={0} className="bb-market-section">
+            <Card padding={5}>
               <VStack gap={3}>
-                <HStack hAlign="between"><VStack gap={0}><Heading level={3} className="bb-section-title">Versus SPY</Heading><Text color="secondary">Cumulative return from the first aligned observation</Text></VStack><Badge label={compare.data?.ticker || selected} /></HStack>
+                <HStack hAlign="between"><VStack gap={0}><Heading level={3}>Versus SPY</Heading><Text color="secondary">Cumulative return from the first aligned observation</Text></VStack><Badge label={compare.data?.ticker || selected} /></HStack>
                 <HStack className="bb-chart-sm">
                   <ResponsiveContainer width="100%" height={220}>
                     <LineChart data={compareData}>
@@ -508,9 +445,9 @@ function Markets() {
             </Card>
           </VStack>
           <VStack gap={4}>
-            <Card variant="transparent" padding={0} className="bb-side-section">
+            <Card padding={4}>
               <VStack gap={3}>
-                <Heading level={4} className="bb-side-title">Market snapshot</Heading>
+                <Heading level={4}>Market snapshot</Heading>
                 <VStack gap={2}>
                   <HStack hAlign="between"><Text color="secondary">Open</Text><Text weight="semibold" className="bb-number">{usd(quote.data.open)}</Text></HStack>
                   <HStack hAlign="between"><Text color="secondary">Day range</Text><Text weight="semibold" className="bb-number">{usd(quote.data.low)} – {usd(quote.data.high)}</Text></HStack>
@@ -643,8 +580,8 @@ function AccountPage({user}: {user: User}) {
       {message && <Banner status="success" title={message} />}
       {error && <Banner status="error" title={error} />}
       <HStack className="bb-grid-account">
-        <Card variant="transparent" padding={0} className="bb-form-section"><VStack gap={4}><VStack gap={1}><Heading level={3} className="bb-section-title">Profile</Heading><Text color="secondary">The email instructors use to identify this account.</Text></VStack><TextInput label="Email" type="email" value={email} onChange={setEmail} /><TextInput label="Current password" type="password" value={emailPassword} onChange={setEmailPassword} /><HStack hAlign="end"><Button label="Update email" variant="primary" onClick={() => submit('email')} /></HStack></VStack></Card>
-        <Card variant="transparent" padding={0} className="bb-form-section"><VStack gap={4}><VStack gap={1}><Heading level={3} className="bb-section-title">Password</Heading><Text color="secondary">Use a unique passphrase; other sessions are revoked.</Text></VStack><TextInput label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} /><TextInput label="New password" type="password" value={newPassword} onChange={setNewPassword} /><TextInput label="Confirm new password" type="password" value={confirmPassword} onChange={setConfirmPassword} /><HStack hAlign="end"><Button label="Change password" variant="primary" onClick={() => submit('password')} /></HStack></VStack></Card>
+        <Card padding={5}><VStack gap={4}><VStack gap={1}><Heading level={3}>Profile</Heading><Text color="secondary">The email instructors use to identify this account.</Text></VStack><TextInput label="Email" type="email" value={email} onChange={setEmail} /><TextInput label="Current password" type="password" value={emailPassword} onChange={setEmailPassword} /><HStack hAlign="end"><Button label="Update email" variant="primary" onClick={() => submit('email')} /></HStack></VStack></Card>
+        <Card padding={5}><VStack gap={4}><VStack gap={1}><Heading level={3}>Password</Heading><Text color="secondary">Use a unique passphrase; other sessions are revoked.</Text></VStack><TextInput label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} /><TextInput label="New password" type="password" value={newPassword} onChange={setNewPassword} /><TextInput label="Confirm new password" type="password" value={confirmPassword} onChange={setConfirmPassword} /><HStack hAlign="end"><Button label="Change password" variant="primary" onClick={() => submit('password')} /></HStack></VStack></Card>
       </HStack>
     </VStack>
   );
@@ -703,7 +640,7 @@ function Shell({user, onLogout}: {user: User; onLogout: () => void}) {
   return (
     <AppShell height="auto" variant="surface" contentPadding={0} topNav={<NavBar user={user} onLogout={onLogout} />}>
       <Routes>
-        <Route path="/" element={<Dashboard />} />
+        <Route path="/" element={<Dashboard user={user} />} />
         <Route path="/trade" element={<TradePage />} />
         <Route path="/markets" element={<Markets />} />
         <Route path="/metrics" element={<MetricsPage />} />
