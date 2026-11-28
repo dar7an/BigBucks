@@ -18,3 +18,6 @@ bigbucks/database/*.db-wal
 bigbucks/database/*.db-shm
 *.db-wal
 *.db-shm
+frontend/node_modules/
+frontend/*.tsbuildinfo
+bigbucks/static/app/

@@ -19,6 +19,10 @@ ruff format --check bigbucks tests
 mypy bigbucks
 pip-audit -r requirements.txt
 pytest --cov=bigbucks --cov-report=term-missing
+npm --prefix frontend ci
+npm --prefix frontend run lint
+npm --prefix frontend run build
+cd frontend && npx astryx doctor --built .
 ```
 
 GitHub Actions runs the same checks on Python 3.15. Dependabot watches Python
@@ -35,6 +39,8 @@ The suite covers:
 - Authentication, authorization, CSRF, throttling, and session invalidation.
 - Input validation and security headers.
 - Market-data parser behavior.
+- JSON API authentication, portfolio, quote, comparison, trade, metrics,
+  history, account, and admin contracts used by the Astryx interface.
 
 A passing suite does not prove visual quality. For browser-visible changes,
 perform the manual smoke test below.
@@ -44,10 +50,10 @@ perform the manual smoke test below.
 1. Start the app locally with fixture data.
 2. Sign in as `alice`.
 3. Make a small valid trade and confirm cash, holdings, and journal consistency.
-4. Reject an invalid trade and confirm the form preserves useful input.
-5. Open metrics and confirm all tables and charts render with bounded sizes.
-6. Open a quote chart and a comparison chart.
-7. Open account settings and confirm forms require the current password.
+4. Reject an invalid trade and confirm the ticket explains the problem.
+5. Open **Metrics** and confirm all tables and charts render with bounded sizes.
+6. Open **Markets** and confirm quote and comparison charts render.
+7. Open **Account** and confirm forms require the current password.
 8. Sign out with the POST logout control.
 9. Sign in as `admin` and inspect system metrics.
 10. Check the browser console for JavaScript or Content Security Policy errors.

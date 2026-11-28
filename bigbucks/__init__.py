@@ -6,7 +6,7 @@ import contextlib
 import secrets
 from pathlib import Path
 
-from flask import Flask, flash, g, redirect, render_template, request, url_for
+from flask import Flask, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from . import formatters
@@ -50,7 +50,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     db_module.init_app(app)
 
-    from . import account, admin, auth, history, home, metrics, search, trade
+    from . import account, admin, api, auth, history, home, metrics, search, trade
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(home.bp)
@@ -60,8 +60,22 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(metrics.bp)
     app.register_blueprint(history.bp)
+    app.register_blueprint(api.bp)
 
     app.add_url_rule("/", endpoint="index", view_func=home.index)
+
+    @app.route("/app")
+    @app.route("/app/")
+    @app.route("/app/<path:_path>")
+    def react_app(_path: str = ""):
+        index = Path(app.static_folder or "") / "app" / "index.html"
+        if index.exists():
+            return send_file(index)
+        return (
+            "The Astryx interface has not been built. Run `npm run build` in frontend/.",
+            503,
+            {"Content-Type": "text/plain; charset=utf-8"},
+        )
 
     @app.before_request
     def prepare_request() -> None:
@@ -101,11 +115,14 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.errorhandler(CSRFError)
     def csrf_error(_e):
-        flash("This form expired. Refresh the page and try again.", "error")
+        message = "This form expired. Refresh the page and try again."
+        if request.path.startswith("/api/v1/"):
+            return jsonify({"error": message}), 400
+        flash(message, "error")
         target = request.referrer or ""
         if auth.is_safe_redirect_target(target, request.host):
             return redirect(target)
-        return redirect(url_for("home.index"))
+        return redirect(url_for("auth.login"))
 
     @app.after_request
     def security_headers(response):

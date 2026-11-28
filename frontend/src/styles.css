@@ -1,0 +1,203 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background-body);
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+.bb-page {
+  width: min(1440px, 100%);
+  margin-inline: auto;
+}
+
+.bb-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-card, 20px);
+  background:
+    radial-gradient(circle at 80% 10%, var(--color-background-green), transparent 34%),
+    linear-gradient(135deg, var(--color-background-surface), var(--color-background-muted));
+}
+
+.bb-hero::after {
+  content: '';
+  position: absolute;
+  inset: auto -10% -42% 45%;
+  height: 70%;
+  border-radius: 9999px;
+  background: var(--color-accent-muted);
+  filter: blur(42px);
+  pointer-events: none;
+}
+
+.bb-auth-wrap {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--spacing-6);
+  background:
+    radial-gradient(circle at 15% 10%, var(--color-background-green), transparent 30%),
+    var(--color-background-body);
+}
+
+.bb-auth-card {
+  width: min(1060px, 100%);
+}
+
+.bb-grid-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.75fr);
+  gap: var(--spacing-5);
+}
+
+.bb-grid-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: var(--spacing-5);
+  align-items: start;
+}
+
+.bb-grid-markets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--spacing-5);
+  align-items: start;
+}
+
+.bb-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--spacing-4);
+}
+
+.bb-positive {
+  color: var(--color-text-success);
+}
+
+.bb-negative {
+  color: var(--color-text-error);
+}
+
+.bb-muted {
+  color: var(--color-text-secondary);
+}
+
+.bb-chart {
+  width: 100%;
+  min-height: 280px;
+}
+
+.bb-chart-sm {
+  width: 100%;
+  min-height: 190px;
+}
+
+.bb-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+
+.bb-number {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.bb-hero-number {
+  font-size: clamp(3rem, 7vw, 6.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.075em;
+  font-weight: 700;
+}
+
+.bb-ticker-pill {
+  border-radius: 999px;
+  padding: 0.25rem 0.55rem;
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+  font-weight: 700;
+}
+
+.bb-rebalance-note {
+  border-inline-start: 3px solid var(--color-accent);
+  padding-inline-start: var(--spacing-3);
+}
+
+.bb-mobile-stack {
+  display: contents;
+}
+
+@media (max-width: 980px) {
+  .bb-grid-two,
+  .bb-grid-dashboard,
+  .bb-grid-markets {
+    grid-template-columns: 1fr;
+  }
+
+  .bb-hero-number {
+    font-size: clamp(2.6rem, 15vw, 4.4rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Finance products favor precise, sober typography even inside an organic theme. */
+.astryx-heading,
+.astryx-text[data-type^='display'] {
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+  font-style: normal !important;
+  letter-spacing: -0.045em;
+}
+
+.bb-ticker-pill {
+  flex: none;
+  white-space: nowrap;
+}
+
+.bb-positions table th:first-child,
+.bb-positions table td:first-child {
+  min-width: 230px;
+}
+
+.bb-positions table td:first-child > div {
+  flex-wrap: nowrap;
+}
+
+.bb-asset-name {
+  min-width: 136px;
+  flex: 1 1 auto;
+}
+
+.bb-grid-equal {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-5);
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .bb-grid-equal {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,7 +1,8 @@
 # Architecture
 
-BigBucks is a server-rendered Flask application with a small SQLite database.
-The design favors simple, inspectable boundaries over framework machinery.
+BigBucks is a Flask application with a small SQLite database and a React 19
+single-page interface built with Astryx. The design favors simple, inspectable
+boundaries over framework machinery.
 
 ## Request flow
 
@@ -10,7 +11,8 @@ Browser
   |
   v
 Flask blueprints
-  |-- auth, account, home, search, trade, metrics, history, admin
+  |-- api: versioned JSON contract for the React interface
+  |-- auth, account, home, search, trade, metrics, history, admin: legacy HTML
   |
   |-- ledger.py     cash, positions, atomic trade writes
   |-- market.py     price loading and vendor parsing
@@ -20,9 +22,12 @@ Flask blueprints
 SQLite in WAL mode
 ```
 
-Server-rendered Jinja templates present the interface. Browser JavaScript uses
-same-origin JSON endpoints and a vendored copy of Chart.js; charts do not depend
-on a CDN.
+The React interface in `frontend/` uses TypeScript, Vite, Astryx components,
+the Matcha-based natural theme, and Recharts. It communicates only with the
+same-origin `/api/v1` JSON blueprint. Flask serves the production build from
+`bigbucks/static/app` at `/app`; the root URL redirects there. Server-rendered
+Jinja routes remain as a compatibility fallback, but new user-interface work
+belongs in the React application.
 
 ## Main modules
 
@@ -31,6 +36,7 @@ on a CDN.
 | `bigbucks/__init__.py` | Application factory, configuration, security headers, blueprint registration. |
 | `bigbucks/config.py` | Environment parsing and defaults. |
 | `bigbucks/db.py` | SQLite connections, additive migrations, CLI commands. |
+| `bigbucks/api.py` | JSON authentication, portfolio, market, trade, metrics, history, account, and admin contract. |
 | `bigbucks/auth.py` | Registration, login, throttling, safe redirects, logout. |
 | `bigbucks/account.py` | Email and password changes. |
 | `bigbucks/home.py` | Portfolio dashboard. |
@@ -75,6 +81,7 @@ before producing statistics.
 ## Intentional omissions
 
 BigBucks does not include an ORM, migration framework, Redis, Docker
-requirement, asynchronous worker, JavaScript build pipeline, or client-side
-application framework. Those systems would add operational cost without solving
-a present problem for a small teaching deployment.
+requirement, asynchronous worker, or separate API service. Those systems would
+add operational cost without solving a present problem for a small teaching
+deployment. The Vite build pipeline is intentionally limited to the frontend
+directory and produces static files served by Flask.

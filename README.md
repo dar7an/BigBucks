@@ -15,12 +15,15 @@ corporate actions, and market impact.
 Requirements:
 
 - [Python 3.15](https://www.python.org/downloads/) or newer
+- [Node.js 24](https://nodejs.org/) or newer for the Astryx interface
 - No market-data key for the default offline fixture mode
 
 ```bash
 python3.15 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
 flask --app bigbucks init-db --yes
 flask --app bigbucks run --debug
 ```
@@ -55,15 +58,17 @@ bigbucks/
   solver.py      Mean-variance frontier solver
   ledger.py      Cash, positions, and atomic trade writes
   market.py      Fixture and Alpha Vantage market data
-  templates/     Jinja pages
-  static/        CSS, browser JavaScript, and vendored Chart.js
+  templates/     Legacy server-rendered pages
+  static/        Legacy assets and the built Astryx application
+frontend/        React 19, TypeScript, Vite, and Astryx interface source
 tests/           Automated pytest suite
 docs/            Application documentation
 ```
 
-The application intentionally stays small: Flask, Jinja, SQLite, NumPy, pandas,
-and vendored Chart.js. It does not require Docker, Redis, an ORM, a JavaScript
-build system, or a background worker.
+The application intentionally stays small: Flask, SQLite, NumPy, pandas, and a
+single React/Astryx frontend. It does not require Docker, Redis, an ORM, or a
+background worker. The legacy Jinja interface remains as a compatibility
+fallback while `/` and `/app` serve the rebuilt interface.
 
 ## Maintenance
 
