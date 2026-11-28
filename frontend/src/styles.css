@@ -11,7 +11,7 @@
   --bb-accent: oklch(0.36 0.09 var(--bb-hue));
   --bb-accent-fill: oklch(0.38 0.10 var(--bb-hue));
   --bb-accent-soft: oklch(0.93 0.035 var(--bb-hue));
-  --bb-nav: oklch(0.24 0.036 var(--bb-hue) / 0.92);
+  --bb-nav: oklch(0.24 0.036 var(--bb-hue) / 0.78);
   --bb-nav-text: oklch(0.98 0.01 var(--bb-hue));
   --bb-nav-muted: oklch(0.86 0.02 var(--bb-hue));
   --bb-gain: oklch(0.38 0.10 155);
@@ -19,6 +19,43 @@
   --bb-shadow: 0 1px 2px oklch(0.22 0.03 var(--bb-hue) / 0.06), 0 8px 24px oklch(0.22 0.03 var(--bb-hue) / 0.06);
   --bb-radius-card: 20px;
   --bb-radius-control: 12px;
+
+  /* Align Astryx's generated Natural theme with the original green-gray ink scale. */
+  --color-accent: var(--bb-accent);
+  --color-accent-muted: var(--bb-accent-soft);
+  --color-background-body: var(--bb-bg);
+  --color-background-surface: var(--bb-surface);
+  --color-background-muted: var(--bb-surface-2);
+  --color-text-primary: var(--bb-text);
+  --color-text-secondary: var(--bb-text-secondary);
+  --color-text-tertiary: var(--bb-text-tertiary);
+  --color-text-accent: var(--bb-accent);
+  --color-text-success: var(--bb-gain);
+  --color-text-error: var(--bb-loss);
+  --color-text-green: var(--bb-gain);
+  --color-text-teal: var(--bb-accent);
+  --color-data-categorical-green: #005235;
+  --color-data-categorical-blue: #286b8f;
+  --color-data-categorical-red: #a63a3a;
+}
+
+/* The generated theme is scoped below :root, so these legacy ink tokens need priority. */
+[data-astryx-theme='natural'] {
+  --color-accent: var(--bb-accent) !important;
+  --color-accent-muted: var(--bb-accent-soft) !important;
+  --color-background-body: var(--bb-bg) !important;
+  --color-background-surface: var(--bb-surface) !important;
+  --color-background-muted: var(--bb-surface-2) !important;
+  --color-text-primary: var(--bb-text) !important;
+  --color-text-secondary: var(--bb-text-secondary) !important;
+  --color-text-accent: var(--bb-accent) !important;
+  --color-text-success: var(--bb-gain) !important;
+  --color-text-error: var(--bb-loss) !important;
+  --color-text-green: var(--bb-gain) !important;
+  --color-text-teal: var(--bb-accent) !important;
+  --color-data-categorical-green: #005235 !important;
+  --color-data-categorical-blue: #286b8f !important;
+  --color-data-categorical-red: #a63a3a !important;
 }
 
 html {
