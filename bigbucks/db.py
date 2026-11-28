@@ -102,7 +102,7 @@ def init_db_command(yes: bool) -> None:
     click.echo("Initialized the database and seeded fixture market data.")
     if current_app.config.get("SEED_DEMO_USERS"):
         click.echo(
-            "WARNING: demo accounts alice/adminpass and admin/adminpass were seeded; change them before sharing."
+            "WARNING: demo accounts alice/alicepass and admin/adminpass were seeded; change them before sharing."
         )
 
 

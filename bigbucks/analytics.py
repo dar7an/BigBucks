@@ -257,8 +257,6 @@ def compute_metrics(
     )
     if not frontier:
         notes += " No stable frontier could be drawn because the covariance matrix is singular or ill-conditioned."
-    if excluded:
-        notes += " Excluded without usable prices: " + ", ".join(excluded) + "."
     return MetricsReport(
         tickers=tickers,
         weights=[float(weights[t]) for t in tickers],

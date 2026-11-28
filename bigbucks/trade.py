@@ -43,6 +43,7 @@ def trade():
         form["ticker"] = request.form.get("ticker", "").strip().upper()
         form["buyOrSell"] = request.form.get("buyOrSell", "buy").strip().lower()
         raw_qty = request.form.get("numShares", "").strip()
+        form["numShares"] = raw_qty
         if not valid_ticker(form["ticker"]):
             flash("Enter a ticker using 1–10 letters, numbers, dots, or hyphens.", "error")
             return render_form()
