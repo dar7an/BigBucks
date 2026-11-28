@@ -122,13 +122,10 @@ function MoneyText({value, large = false}: {value: number | null | undefined; la
 
 function Logo() {
   return (
-    <HStack gap={2} vAlign="center">
-      <Text className="bb-brand-mark" aria-label="BigBucks">B</Text>
-      <VStack gap={0}>
-        <Text weight="bold" size="lg">BigBucks</Text>
-        <Text type="supporting" color="secondary">Paper trading desk</Text>
-      </VStack>
-    </HStack>
+    <VStack gap={0}>
+      <Text weight="bold" size="lg">BigBucks</Text>
+      <Text type="supporting" color="secondary">Paper trading desk</Text>
+    </VStack>
   );
 }
 
