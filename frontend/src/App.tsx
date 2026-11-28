@@ -306,15 +306,24 @@ function TradeTicket({onDone, compact = false}: {onDone?: (portfolio: Portfolio)
   }
 
   return (
-    <Card elevation="low" padding={5}>
-      <VStack gap={4}>
+    <Card elevation="low" padding={compact ? 4 : 5}>
+      <VStack gap={compact ? 3 : 4}>
         <VStack gap={1}>
           <Heading level={compact ? 4 : 3}>Trade ticket</Heading>
-          <Text color="secondary">Whole shares at the last stored close. No commissions or real money.</Text>
+          <Text color="secondary">{compact ? 'Paper fills at the last close.' : 'Whole shares at the last stored close. No commissions or real money.'}</Text>
         </VStack>
         {error && <Banner status="error" title={error} />}
-        <Selector label="Ticker" options={options} value={ticker} onChange={value => setTicker(value || 'AAPL')} hasSearch />
-        <TextInput label="Shares" value={quantity} onChange={setQuantity} inputMode="numeric" isRequired />
+        {compact ? (
+          <Grid columns={{minWidth: 120}} gap={2}>
+            <Selector label="Ticker" options={options} value={ticker} onChange={value => setTicker(value || 'AAPL')} hasSearch />
+            <TextInput label="Shares" value={quantity} onChange={setQuantity} inputMode="numeric" isRequired />
+          </Grid>
+        ) : (
+          <>
+            <Selector label="Ticker" options={options} value={ticker} onChange={value => setTicker(value || 'AAPL')} hasSearch />
+            <TextInput label="Shares" value={quantity} onChange={setQuantity} inputMode="numeric" isRequired />
+          </>
+        )}
         <Selector label="Side" options={[{value: 'buy', label: 'Buy'}, {value: 'sell', label: 'Sell'}]} value={side} onChange={value => setSide(value || 'buy')} />
         <Button label={side === 'buy' ? `Buy ${ticker}` : `Sell ${ticker}`} variant="primary" size="lg" isLoading={busy} onClick={submit} />
       </VStack>
@@ -381,10 +390,7 @@ function Dashboard() {
           <HStack className="bb-grid-dashboard" gap={5}>
             <Card className="bb-positions" padding={5}>
               <VStack gap={4}>
-                <HStack hAlign="between" vAlign="center">
-                  <VStack gap={0}><Heading level={3}>Positions</Heading><Text color="secondary">Live mark-to-market teaching book</Text></VStack>
-                  <Badge label={`${positions.length} holdings`} />
-                </HStack>
+                <VStack gap={0}><Heading level={3}>Positions</Heading><Text color="secondary">{`Live teaching book · ${positions.length} assets`}</Text></VStack>
                 <Table data={positions} columns={columns} idKey={p => p.ticker} density="balanced" dividers="rows" hasHover textOverflow="truncate" emptyState={<EmptyState title="No positions yet" description="Buy your first position from the trade ticket." isCompact />} />
               </VStack>
             </Card>
@@ -400,12 +406,12 @@ function TradePage() {
   const portfolio = useApiData(api.portfolio);
   return (
     <VStack className="bb-page" padding={5} gap={5}>
-      <HStack className="bb-grid-two">
-        <VStack gap={5}>
-          <VStack gap={1}>
-            <Heading level={1}>Trade with conviction, not consequence.</Heading>
-            <Text size="lg" color="secondary">Practice order entry against delayed stored prices while preserving cash and position discipline.</Text>
-          </VStack>
+      <VStack gap={1}>
+        <Heading level={1}>Trade with conviction, not consequence.</Heading>
+        <Text size="lg" color="secondary">Practice order entry against delayed stored prices while preserving cash and position discipline.</Text>
+      </VStack>
+      <HStack className="bb-grid-two bb-trade-layout">
+        <VStack className="bb-trade-copy" gap={5}>
           <Grid columns={{minWidth: 180}} gap={4}>
             <MetricTile label="Cash available" value={usd(portfolio.data?.cash)} detail="Settled virtual cash" />
             <MetricTile label="Equity" value={usd(portfolio.data?.equity)} detail="Cash plus market value" />
@@ -418,7 +424,7 @@ function TradePage() {
             </VStack>
           </Card>
         </VStack>
-        <TradeTicket onDone={portfolio.reload} />
+        <VStack className="bb-trade-ticket-slot"><TradeTicket onDone={portfolio.reload} /></VStack>
       </HStack>
     </VStack>
   );
@@ -458,8 +464,8 @@ function Markets() {
     <VStack className="bb-page" padding={5} gap={5}>
       <HStack hAlign="between" wrap="wrap" gap={3}>
         <VStack gap={1}><Heading level={1}>Markets</Heading><Text color="secondary">Explore delayed teaching prices and compare against SPY.</Text></VStack>
-        <HStack gap={2} width={440}>
-          <TextInput label="Ticker" isLabelHidden value={symbol} onChange={value => setSymbol(value.toUpperCase())} placeholder="AAPL" onEnter={() => setSelected(symbol)} width="100%" />
+        <HStack className="bb-market-search" gap={2}>
+          <TextInput label="Ticker" isLabelHidden value={symbol} onChange={value => setSymbol(value.toUpperCase())} placeholder="AAPL" onEnter={() => setSelected(symbol)} containerClassName="bb-market-search-input" />
           <Button label="View" variant="primary" onClick={() => setSelected(symbol)} />
         </HStack>
       </HStack>
@@ -503,9 +509,16 @@ function Markets() {
             </Card>
           </VStack>
           <VStack gap={4}>
-            <Card padding={4}><VStack gap={2}><Text color="secondary">Open</Text><Text weight="semibold" className="bb-number">{usd(quote.data.open)}</Text></VStack></Card>
-            <Card padding={4}><VStack gap={2}><Text color="secondary">Day range</Text><Text weight="semibold" className="bb-number">{usd(quote.data.low)} – {usd(quote.data.high)}</Text></VStack></Card>
-            <Card padding={4}><VStack gap={2}><Text color="secondary">Volume</Text><Text weight="semibold" className="bb-number">{number.format(quote.data.volume)}</Text></VStack></Card>
+            <Card padding={4}>
+              <VStack gap={3}>
+                <Heading level={4}>Market snapshot</Heading>
+                <VStack gap={2}>
+                  <HStack hAlign="between"><Text color="secondary">Open</Text><Text weight="semibold" className="bb-number">{usd(quote.data.open)}</Text></HStack>
+                  <HStack hAlign="between"><Text color="secondary">Day range</Text><Text weight="semibold" className="bb-number">{usd(quote.data.low)} – {usd(quote.data.high)}</Text></HStack>
+                  <HStack hAlign="between"><Text color="secondary">Volume</Text><Text weight="semibold" className="bb-number">{number.format(quote.data.volume)}</Text></HStack>
+                </VStack>
+              </VStack>
+            </Card>
             <TradeTicket compact />
           </VStack>
         </HStack>
@@ -630,9 +643,9 @@ function AccountPage({user}: {user: User}) {
       <VStack gap={1}><Heading level={1}>Account security</Heading><Text color="secondary">Sensitive changes require your current password.</Text></VStack>
       {message && <Banner status="success" title={message} />}
       {error && <Banner status="error" title={error} />}
-      <HStack className="bb-grid-two">
-        <Card padding={5}><VStack gap={4}><Heading level={3}>Profile</Heading><TextInput label="Email" type="email" value={email} onChange={setEmail} /><TextInput label="Current password" type="password" value={emailPassword} onChange={setEmailPassword} /><Button label="Update email" variant="primary" onClick={() => submit('email')} /></VStack></Card>
-        <Card padding={5}><VStack gap={4}><Heading level={3}>Password</Heading><TextInput label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} /><TextInput label="New password" type="password" value={newPassword} onChange={setNewPassword} /><TextInput label="Confirm new password" type="password" value={confirmPassword} onChange={setConfirmPassword} /><Button label="Change password" variant="primary" onClick={() => submit('password')} /></VStack></Card>
+      <HStack className="bb-grid-account">
+        <Card padding={5}><VStack gap={4}><VStack gap={1}><Heading level={3}>Profile</Heading><Text color="secondary">The email instructors use to identify this account.</Text></VStack><TextInput label="Email" type="email" value={email} onChange={setEmail} /><TextInput label="Current password" type="password" value={emailPassword} onChange={setEmailPassword} /><HStack hAlign="end"><Button label="Update email" variant="primary" onClick={() => submit('email')} /></HStack></VStack></Card>
+        <Card padding={5}><VStack gap={4}><VStack gap={1}><Heading level={3}>Password</Heading><Text color="secondary">Use a unique passphrase; other sessions are revoked.</Text></VStack><TextInput label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} /><TextInput label="New password" type="password" value={newPassword} onChange={setNewPassword} /><TextInput label="Confirm new password" type="password" value={confirmPassword} onChange={setConfirmPassword} /><HStack hAlign="end"><Button label="Change password" variant="primary" onClick={() => submit('password')} /></HStack></VStack></Card>
       </HStack>
     </VStack>
   );
@@ -672,7 +685,7 @@ function AdminPage() {
       <StatusText loading={summary.loading} error={summary.error} />
       {summary.data && (
         <HStack className="bb-grid-equal">
-          <Card padding={5}><VStack gap={4}><HStack hAlign="between"><VStack gap={0}><Heading level={3}>Users</Heading><Text color="secondary">Select a student below for metrics</Text></VStack><Badge label={`${users.length} accounts`} /></HStack><Table data={users} columns={userColumns} idKey="id" hasHover textOverflow="truncate" /></VStack></Card>
+          <Card padding={5}><VStack gap={4}><HStack hAlign="between"><VStack gap={0}><Heading level={3}>Users</Heading><Text color="secondary">Select a student below for metrics</Text></VStack><Text type="supporting" color="secondary">{users.length} accounts</Text></HStack><Table data={users} columns={userColumns} idKey="id" hasHover textOverflow="truncate" /></VStack></Card>
           <VStack gap={4}>
             <Card padding={4}><VStack gap={3}><HStack hAlign="between"><Heading level={4}>Today’s tape</Heading><Badge label={summary.data.date} /></HStack><Table data={summary.data.tape} columns={tapeColumns} idKey="ticker" density="compact" emptyState={<Text color="secondary">No trades today.</Text>} /></VStack></Card>
             <Card padding={4}><VStack gap={3}><Heading level={4}>Student metrics</Heading><Selector label="Student" options={users.map(u => ({value: String(u.id), label: u.username}))} value={subject || null} onChange={value => setSubject(value || '')} hasClear /><StatusText loading={subject !== '' && userMetrics.loading} error={userMetrics.error} empty={!subject} />{userMetrics.data && <HStack className="bb-metric-grid"><MetricTile label="Sharpe" value={userMetrics.data.sharpe_ratio?.toFixed(2) || '—'} numeric={userMetrics.data.sharpe_ratio ?? undefined} /><MetricTile label="Return" value={pct(userMetrics.data.portfolio_return)} numeric={userMetrics.data.portfolio_return ?? undefined} /><MetricTile label="Volatility" value={pct(userMetrics.data.portfolio_volatility)} /></HStack>}</VStack></Card>
@@ -680,7 +693,7 @@ function AdminPage() {
         </HStack>
       )}
       <HStack className="bb-grid-equal">
-        <Card padding={5}><VStack gap={4}><HStack hAlign="between"><VStack gap={0}><Heading level={3}>Aggregate holdings</Heading><Text color="secondary">Shares summed across all student accounts</Text></VStack>{holdings.data && <Badge label={`${holdings.data.holdings.length} tickers`} />}</HStack><StatusText loading={holdings.loading} error={holdings.error} />{holdings.data && <Table data={holdings.data.holdings} columns={holdingColumns} idKey="ticker" hasHover emptyState={<Text color="secondary">No system holdings.</Text>} />}</VStack></Card>
+        <Card padding={5}><VStack gap={4}><HStack hAlign="between"><VStack gap={0}><Heading level={3}>Aggregate holdings</Heading><Text color="secondary">Shares summed across all student accounts</Text></VStack>{holdings.data && <Text type="supporting" color="secondary">{holdings.data.holdings.length} tickers</Text>}</HStack><StatusText loading={holdings.loading} error={holdings.error} />{holdings.data && <Table data={holdings.data.holdings} columns={holdingColumns} idKey="ticker" hasHover emptyState={<Text color="secondary">No system holdings.</Text>} />}</VStack></Card>
         <Card padding={5}><VStack gap={4}><HStack hAlign="between"><VStack gap={0}><Heading level={3}>System frontier</Heading><Text color="secondary">Equal-weighted across unique held tickers</Text></VStack><Badge label="Teaching view" variant="green" /></HStack><StatusText loading={analysis.loading} error={analysis.error} />{analysis.data && <><FrontierChart data={analysis.data} /><Text type="supporting" color="secondary">{analysis.data.notes}</Text></>}</VStack></Card>
       </HStack>
     </VStack>
