@@ -23,7 +23,7 @@ SQLite in WAL mode
 ```
 
 The React interface in `frontend/` uses TypeScript, Vite, Astryx components,
-the Matcha-based natural theme, and Recharts. It communicates only with the
+a custom Natural theme built on Matcha, and Recharts. It communicates only with the
 same-origin `/api/v1` JSON blueprint. Flask serves the production build from
 `bigbucks/static/app` at `/app`; the root URL redirects there. Server-rendered
 Jinja routes remain as a compatibility fallback, but new user-interface work

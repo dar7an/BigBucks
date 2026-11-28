@@ -162,13 +162,6 @@ body {
   }
 }
 
-/* Finance products favor precise, sober typography even inside an organic theme. */
-.astryx-heading,
-.astryx-text[data-type^='display'] {
-  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
-  font-style: normal !important;
-  letter-spacing: -0.045em;
-}
 
 .bb-ticker-pill {
   flex: none;

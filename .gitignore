@@ -21,3 +21,8 @@ bigbucks/database/*.db-shm
 frontend/node_modules/
 frontend/*.tsbuildinfo
 bigbucks/static/app/
+frontend/themes/*/preview*.html
+frontend/themes/*/preview*.png
+frontend/themes/*/sheet*.html
+frontend/themes/*/sheet*.png
+frontend/themes/*/*.pictures.json
