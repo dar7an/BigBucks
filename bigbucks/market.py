@@ -159,7 +159,7 @@ def _parse_av_daily(payload: dict) -> list[dict]:
             volume = int(
                 float(values["5. volume"] if "5. volume" in values else values.get("6. volume", 0))
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
         numbers = (open_price, high_price, low_price, close, adj)
         if not all(math.isfinite(v) and v > 0 for v in numbers) or volume < 0:
