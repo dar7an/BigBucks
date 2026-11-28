@@ -172,6 +172,7 @@ def test_alpha_vantage_parser_skips_invalid_and_falls_back_to_close():
                     "4. close": "100.5",
                     "5. volume": "1000",
                 },
+                "bad-date": {"4. close": "not-a-number"},
             }
         }
     )

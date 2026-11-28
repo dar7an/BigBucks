@@ -40,3 +40,4 @@ class Config:
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", "1" if APP_ENV == "production" else "0")
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
     MAX_CONTENT_LENGTH = 64 * 1024
+    DATABASE = os.environ.get("BIGBUCKS_DATABASE", "").strip()

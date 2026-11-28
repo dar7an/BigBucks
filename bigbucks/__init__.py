@@ -39,7 +39,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     db_folder = Path(app.root_path) / "database"
     db_folder.mkdir(parents=True, exist_ok=True)
     app.config.from_object("bigbucks.config.Config")
-    app.config.setdefault("DATABASE", str(db_folder / "stock_database.db"))
+    app.config["DATABASE"] = app.config.get("DATABASE") or str(db_folder / "stock_database.db")
     if test_config:
         app.config.update(test_config)
     _load_or_create_secret_key(app)

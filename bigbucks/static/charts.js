@@ -104,7 +104,7 @@ const BigBucksCharts = (() => {
     const denom = n * sxx - sx * sx;
     const slope = denom === 0 ? 0 : (n * sxy - sx * sy) / denom;
     const intercept = (sy - slope * sx) / n;
-    return x.map((v) => ({ x: v, y: slope * v + intercept }));
+    return x.map((v) => ({ x: v, y: slope * v + intercept })).sort((a, b) => a.x - b.x);
   }
 
   async function quote(ticker) {

@@ -148,14 +148,19 @@ def _parse_av_daily(payload: dict) -> list[dict]:
         dt = _as_date(day)
         if dt is None or dt < cutoff:
             continue
-        close = float(values["4. close"])
-        adj = float(values.get("5. adjusted close", close))
-        open_price = float(values["1. open"])
-        high_price = float(values["2. high"])
-        low_price = float(values["3. low"])
-        volume = int(
-            float(values["5. volume"] if "5. volume" in values else values.get("6. volume", 0))
-        )
+        if not isinstance(values, dict):
+            continue
+        try:
+            close = float(values["4. close"])
+            adj = float(values.get("5. adjusted close", close))
+            open_price = float(values["1. open"])
+            high_price = float(values["2. high"])
+            low_price = float(values["3. low"])
+            volume = int(
+                float(values["5. volume"] if "5. volume" in values else values.get("6. volume", 0))
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
         numbers = (open_price, high_price, low_price, close, adj)
         if not all(math.isfinite(v) and v > 0 for v in numbers) or volume < 0:
             continue
