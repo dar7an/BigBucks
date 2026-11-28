@@ -27,7 +27,7 @@
             <li><a href="{{ url_for('admin.summary') }}" {% if active == 'admin' %}aria-current="page"{% endif %}>Admin</a></li>
           {% endif %}
           <li><a href="{{ url_for('account.account') }}" {% if active == 'account' %}aria-current="page"{% endif %}>Account</a></li>
-          <li><a class="nav-logout" href="{{ url_for('auth.logout') }}">Log out</a></li>
+          <li><form method="post" action="{{ url_for('auth.logout') }}" class="nav-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="nav-logout" type="submit">Log out</button></form></li>
         {% else %}
           <li><a href="{{ url_for('auth.register') }}" {% if active == 'register' %}aria-current="page"{% endif %}>Create account</a></li>
           <li><a href="{{ url_for('auth.login') }}" {% if active == 'login' %}aria-current="page"{% endif %}>Log in</a></li>

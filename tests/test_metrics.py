@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-
 import math
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -105,7 +104,9 @@ def test_holdings_vol_is_not_solver_vol():
     cov = np.array(report.covariance_annual)
     holdings_sigma = math.sqrt(float(w @ cov @ w))
     assert report.portfolio_vol_annual == pytest.approx(holdings_sigma)
-    opt_w, opt_sigma = min_variance_weights(cov, np.array(report.expected_returns), report.portfolio_return_annual)
+    opt_w, opt_sigma = min_variance_weights(
+        cov, np.array(report.expected_returns), report.portfolio_return_annual
+    )
     # Unless the book is already efficient, optimizer σ is smaller.
     assert opt_sigma <= holdings_sigma + 1e-9
     assert not np.allclose(opt_w, w) or opt_sigma == pytest.approx(holdings_sigma)
@@ -130,3 +131,18 @@ def test_correlation_symmetric_ones_on_diagonal():
     assert corr[1, 1] == pytest.approx(1.0)
     assert corr[0, 1] == pytest.approx(corr[1, 0])
     assert corr[0, 1] < -0.5
+
+
+def test_window_anchors_to_last_data_date_and_equal_weights():
+    idx = pd.date_range("2024-01-02", periods=80, freq="B").strftime("%Y-%m-%d")
+    a = pd.Series(np.linspace(100, 140, 80), index=idx)
+    b = pd.Series(np.linspace(100, 110, 80), index=idx)
+    report = compute_metrics(
+        {"AAA": 10, "BBB": 1},
+        {"AAA": a, "BBB": b},
+        {"AAA": 140.0, "BBB": 110.0},
+        rf_annual=0.04,
+        explicit_weights={"AAA": 1.0, "BBB": 1.0},
+    )
+    assert report.window_end == idx[-1]
+    assert report.weights == [pytest.approx(0.5), pytest.approx(0.5)]

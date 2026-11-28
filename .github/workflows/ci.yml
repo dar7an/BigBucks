@@ -4,15 +4,30 @@ on:
   push:
   pull_request:
 
+permissions: {}
+
 jobs:
-  test:
+  quality:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
       - name: Install
-        run: pip install -r requirements.txt
-      - name: Tests
-        run: pytest -q
+        run: pip install -r requirements-dev.txt
+      - name: Ruff lint
+        run: ruff check bigbucks tests
+      - name: Ruff format check
+        run: ruff format --check bigbucks tests
+      - name: Type check
+        run: mypy bigbucks
+      - name: Dependency audit
+        run: pip-audit -r requirements.txt
+      - name: Tests and coverage
+        run: pytest --cov=bigbucks --cov-report=term-missing

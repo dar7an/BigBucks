@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, datetime
 
-from flask import Blueprint, current_app, flash, redirect, render_template, url_for
-from werkzeug.exceptions import abort
+from flask import Blueprint, abort, flash, redirect, render_template, url_for
 
-from .analytics import compute_metrics, series_from_rows
 from .auth import admin_required
 from .db import get_db
 from .ledger import holdings, list_users, system_holdings, tape_for_day, unique_held_tickers
-from .market import get_last_price, price_series
+from .metrics import build_report
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -20,7 +18,7 @@ bp = Blueprint("admin", __name__, url_prefix="/admin")
 @bp.route("/summary")
 @admin_required
 def summary():
-    today = date.today().isoformat()
+    today = datetime.now(UTC).date().isoformat()
     return render_template(
         "admin/summary.html",
         summary_data=tape_for_day(today),
@@ -44,15 +42,15 @@ def risk_return():
         return redirect(url_for("admin.summary"))
     rows = [{"ticker": t, "quantity": 1} for t in tickers]
     try:
-        report = _report(rows)
+        report = build_report(rows, equal_weight=True)
     except ValueError as exc:
         flash(str(exc), "error")
         return redirect(url_for("admin.summary"))
     ctx = report.to_template()
     ctx["equal_weight_note"] = (
-        "This system view equal-weights unique held tickers. "
-        "It is not a market portfolio."
+        "This system view equally weights unique held tickers. It is not a market portfolio."
     )
+    ctx["system_view"] = True
     ctx["active"] = "admin"
     return render_template("admin/analysis.html", **ctx)
 
@@ -68,26 +66,12 @@ def display_user_matrices(user_id: int):
         flash(f"{user['username']} needs at least two holdings for metrics.", "error")
         return redirect(url_for("admin.summary"))
     try:
-        report = _report(rows)
+        report = build_report(rows)
     except ValueError as exc:
         flash(str(exc), "error")
         return redirect(url_for("admin.summary"))
     ctx = report.to_template()
+    ctx["system_view"] = False
     ctx["active"] = "admin"
     ctx["subject"] = user
     return render_template("admin/user_metrics.html", **ctx)
-
-
-def _report(rows: list[dict]):
-    quantities = {r["ticker"]: float(r["quantity"]) for r in rows}
-    last_prices = {}
-    series = {}
-    for ticker in quantities:
-        px = get_last_price(ticker)
-        if px is None:
-            continue
-        last_prices[ticker] = px
-        series[ticker] = series_from_rows(price_series(ticker))
-    rf = float(current_app.config["RISK_FREE_RATE"])
-    lookback = int(current_app.config.get("METRICS_LOOKBACK_DAYS", 365))
-    return compute_metrics(quantities, series, last_prices, rf, lookback_days=lookback)

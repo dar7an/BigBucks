@@ -2,14 +2,36 @@
 
 from __future__ import annotations
 
+import contextlib
+import secrets
 from pathlib import Path
 
-from flask import Flask, render_template
+from flask import Flask, flash, g, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from . import formatters
 
 csrf = CSRFProtect()
+_DEFAULT_SECRET_KEY = "dev-change-me"
+
+
+def _load_or_create_secret_key(app: Flask) -> None:
+    """Keep local setup zero-config without shipping a known signing key."""
+    configured = str(app.config.get("SECRET_KEY") or "")
+    if configured != _DEFAULT_SECRET_KEY:
+        return
+    if app.config.get("APP_ENV") == "production":
+        raise RuntimeError(
+            "SECRET_KEY must be set when BIGBUCKS_ENV=production. "
+            "Generate one with: python -c 'import secrets; print(secrets.token_hex(32))'"
+        )
+    key_path = Path(app.instance_path) / "secret_key"
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    if not key_path.exists():
+        key_path.write_text(secrets.token_hex(32), encoding="utf-8")
+        with contextlib.suppress(OSError):
+            key_path.chmod(0o600)
+    app.config["SECRET_KEY"] = key_path.read_text(encoding="utf-8").strip()
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -20,6 +42,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config.setdefault("DATABASE", str(db_folder / "stock_database.db"))
     if test_config:
         app.config.update(test_config)
+    _load_or_create_secret_key(app)
 
     csrf.init_app(app)
 
@@ -39,21 +62,28 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(history.bp)
 
     app.add_url_rule("/", endpoint="index", view_func=home.index)
+
+    @app.before_request
+    def prepare_request() -> None:
+        g.csp_nonce = secrets.token_urlsafe(16)
+
     app.before_request(auth.load_logged_in_user)
 
-    app.jinja_env.filters["usd"] = formatters.usd
-    app.jinja_env.filters["signed_usd"] = formatters.signed_usd
-    app.jinja_env.filters["pct"] = formatters.pct
-    app.jinja_env.filters["signed_pct"] = formatters.signed_pct
-    app.jinja_env.filters["compact"] = formatters.compact_number
-    app.jinja_env.filters["shares"] = formatters.shares
-    app.jinja_env.filters["zip"] = zip
+    for name, func in {
+        "usd": formatters.usd,
+        "signed_usd": formatters.signed_usd,
+        "pct": formatters.pct,
+        "signed_pct": formatters.signed_pct,
+        "compact": formatters.compact_number,
+        "shares": formatters.shares,
+    }.items():
+        app.jinja_env.filters[name] = func
 
     @app.context_processor
     def inject_globals():
         return {
             "paper_disclaimer": (
-                "Paper trading — $1,000,000 virtual cash, last close, whole shares, no commissions."
+                "Paper trading — virtual cash, last close, whole shares, no commissions."
             )
         }
 
@@ -71,17 +101,43 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.errorhandler(CSRFError)
     def csrf_error(_e):
-        from flask import flash, redirect, request, url_for
-
         flash("This form expired. Refresh the page and try again.", "error")
-        target = request.referrer or url_for("home.index")
-        return redirect(target)
+        target = request.referrer or ""
+        if auth.is_safe_redirect_target(target, request.host):
+            return redirect(target)
+        return redirect(url_for("home.index"))
 
     @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"
+        )
+        nonce = getattr(g, "csp_nonce", "")
+        script_src = "'self'" + (f" 'nonce-{nonce}'" if nonce else "")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "; ".join(
+                [
+                    "default-src 'self'",
+                    f"script-src {script_src}",
+                    "style-src 'self' 'unsafe-inline'",
+                    "img-src 'self' data:",
+                    "font-src 'self'",
+                    "connect-src 'self'",
+                    "object-src 'none'",
+                    "base-uri 'self'",
+                    "form-action 'self'",
+                    "frame-ancestors 'self'",
+                ]
+            ),
+        )
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         return response
 
     return app

@@ -1,5 +1,6 @@
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS transactions;
 DROP TABLE IF EXISTS holdings;
 DROP TABLE IF EXISTS historic_prices;
@@ -16,6 +17,13 @@ CREATE TABLE users (
     cash_balance REAL NOT NULL DEFAULT 1000000 CHECK (cash_balance >= 0),
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE login_attempts (
+    attempt_key TEXT PRIMARY KEY,
+    failures INTEGER NOT NULL CHECK (failures >= 0),
+    first_failure REAL NOT NULL,
+    locked_until REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE holdings (
@@ -41,12 +49,12 @@ CREATE TABLE transactions (
 CREATE TABLE historic_prices (
     ticker TEXT NOT NULL,
     closing_date TEXT NOT NULL,
-    open_price REAL NOT NULL,
-    high_price REAL NOT NULL,
-    low_price REAL NOT NULL,
-    close_price REAL NOT NULL,
-    adj_close_price REAL NOT NULL,
-    volume INTEGER NOT NULL,
+    open_price REAL NOT NULL CHECK (open_price > 0),
+    high_price REAL NOT NULL CHECK (high_price > 0),
+    low_price REAL NOT NULL CHECK (low_price > 0),
+    close_price REAL NOT NULL CHECK (close_price > 0),
+    adj_close_price REAL NOT NULL CHECK (adj_close_price > 0),
+    volume INTEGER NOT NULL CHECK (volume >= 0),
     PRIMARY KEY (ticker, closing_date)
 );
 
@@ -61,6 +69,5 @@ CREATE TABLE symbols (
 );
 
 CREATE INDEX idx_holdings_ticker ON holdings(ticker);
-CREATE INDEX idx_tx_user_time ON transactions(user_id, created_at);
-CREATE INDEX idx_tx_date ON transactions(created_at);
-CREATE INDEX idx_prices_date ON historic_prices(closing_date);
+CREATE INDEX idx_tx_user_ticker_id ON transactions(user_id, ticker, id);
+CREATE INDEX idx_tx_created_at ON transactions(created_at);

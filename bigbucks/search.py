@@ -15,6 +15,7 @@ from flask import (
 from .analytics import aligned_pair, cumulative_from_t0
 from .auth import login_required
 from .market import MarketDataError, known_tickers, price_series, quote_bundle
+from .validation import valid_ticker
 
 bp = Blueprint("search", __name__)
 
@@ -25,8 +26,8 @@ def search():
     if request.method == "POST":
         ticker = request.form.get("stock_symbol", "").strip().upper()
         action = request.form.get("action", "search")
-        if not ticker:
-            flash("Enter a ticker such as AAPL.", "error")
+        if not ticker or not valid_ticker(ticker):
+            flash("Enter a ticker using 1–10 letters, numbers, dots, or hyphens.", "error")
             return render_template("search/search.html", tickers=known_tickers())
         if action == "compare":
             return redirect(url_for("search.compare", ticker=ticker))

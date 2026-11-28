@@ -36,6 +36,13 @@
       </tbody>
     </table>
   </div>
+  {% if has_previous or has_next %}
+    <nav class="pager" aria-label="History pages">
+      {% if has_previous %}<a class="button button-quiet" href="{{ url_for('history.history', page=page-1) }}">Newer</a>{% endif %}
+      <span>Page {{ page }}</span>
+      {% if has_next %}<a class="button button-quiet" href="{{ url_for('history.history', page=page+1) }}">Older</a>{% endif %}
+    </nav>
+  {% endif %}
 {% else %}
   <div class="empty panel">
     <h3>No fills yet</h3>

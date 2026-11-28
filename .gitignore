@@ -14,3 +14,7 @@ instance/
 bigbucks/database/*.db
 bigbucks/database/*.db-journal
 .python-version
+bigbucks/database/*.db-wal
+bigbucks/database/*.db-shm
+*.db-wal
+*.db-shm

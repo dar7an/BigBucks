@@ -8,14 +8,16 @@ series. Errors, notes, and rate-limit JSON never raise KeyError.
 from __future__ import annotations
 
 import json
+import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
 import requests
 from flask import current_app
 
-from .db import get_db
 from . import fixtures
+from .db import get_db
+from .validation import valid_ticker
 
 AV_URL = "https://www.alphavantage.co/query"
 
@@ -49,9 +51,7 @@ def known_tickers() -> list[str]:
 
 
 def get_symbol(ticker: str) -> dict | None:
-    row = get_db().execute(
-        "SELECT * FROM symbols WHERE ticker = ?", (ticker.upper(),)
-    ).fetchone()
+    row = get_db().execute("SELECT * FROM symbols WHERE ticker = ?", (ticker.upper(),)).fetchone()
     return dict(row) if row else None
 
 
@@ -61,24 +61,32 @@ def get_company_name(ticker: str) -> str:
 
 
 def last_bar(ticker: str) -> dict | None:
-    row = get_db().execute(
-        """SELECT * FROM historic_prices
+    row = (
+        get_db()
+        .execute(
+            """SELECT * FROM historic_prices
            WHERE ticker = ?
            ORDER BY closing_date DESC
            LIMIT 1""",
-        (ticker.upper(),),
-    ).fetchone()
+            (ticker.upper(),),
+        )
+        .fetchone()
+    )
     return dict(row) if row else None
 
 
 def previous_bar(ticker: str) -> dict | None:
-    row = get_db().execute(
-        """SELECT * FROM historic_prices
+    row = (
+        get_db()
+        .execute(
+            """SELECT * FROM historic_prices
            WHERE ticker = ?
            ORDER BY closing_date DESC
            LIMIT 1 OFFSET 1""",
-        (ticker.upper(),),
-    ).fetchone()
+            (ticker.upper(),),
+        )
+        .fetchone()
+    )
     return dict(row) if row else None
 
 
@@ -88,13 +96,17 @@ def get_last_price(ticker: str) -> float | None:
 
 
 def price_series(ticker: str) -> list[dict]:
-    rows = get_db().execute(
-        """SELECT closing_date, adj_close_price, close_price, volume
+    rows = (
+        get_db()
+        .execute(
+            """SELECT closing_date, adj_close_price
            FROM historic_prices
            WHERE ticker = ?
            ORDER BY closing_date ASC""",
-        (ticker.upper(),),
-    ).fetchall()
+            (ticker.upper(),),
+        )
+        .fetchall()
+    )
     return [dict(r) for r in rows]
 
 
@@ -105,6 +117,8 @@ def source() -> str:
 def ensure_history(ticker: str) -> None:
     """Load history if missing. Never called as a login side-effect."""
     ticker = ticker.upper()
+    if not valid_ticker(ticker):
+        raise MarketDataError("Enter a ticker using 1–10 letters, numbers, dots, or hyphens.")
     if last_bar(ticker):
         return
     if source() == "alphavantage":
@@ -112,9 +126,7 @@ def ensure_history(ticker: str) -> None:
         return
     if ticker in fixtures.UNIVERSE:
         # Fixture universe is seeded on init-db; a miss means the DB was not seeded.
-        raise MarketDataError(
-            f"No price history for {ticker}. Run flask --app bigbucks init-db."
-        )
+        raise MarketDataError(f"No price history for {ticker}. Run flask --app bigbucks init-db.")
     raise MarketDataError(
         f"{ticker} is not in the fixture universe. Seeded tickers: {', '.join(sorted(fixtures.UNIVERSE))}."
     )
@@ -138,18 +150,27 @@ def _parse_av_daily(payload: dict) -> list[dict]:
             continue
         close = float(values["4. close"])
         adj = float(values.get("5. adjusted close", close))
+        open_price = float(values["1. open"])
+        high_price = float(values["2. high"])
+        low_price = float(values["3. low"])
+        volume = int(
+            float(values["5. volume"] if "5. volume" in values else values.get("6. volume", 0))
+        )
+        numbers = (open_price, high_price, low_price, close, adj)
+        if not all(math.isfinite(v) and v > 0 for v in numbers) or volume < 0:
+            continue
         rows.append(
             {
                 "closing_date": dt.isoformat(),
-                "open_price": float(values["1. open"]),
-                "high_price": float(values["2. high"]),
-                "low_price": float(values["3. low"]),
+                "open_price": open_price,
+                "high_price": high_price,
+                "low_price": low_price,
                 "close_price": close,
                 "adj_close_price": adj,
-                "volume": int(float(values["5. volume"] if "5. volume" in values else values.get("6. volume", 0))),
+                "volume": volume,
             }
         )
-    rows.sort(key=lambda r: r["closing_date"])
+    rows.sort(key=lambda r: str(r["closing_date"]))
     return rows
 
 
@@ -165,7 +186,7 @@ def refresh_from_alphavantage(ticker: str) -> int:
             params={
                 "function": "TIME_SERIES_DAILY",
                 "symbol": ticker,
-                "outputsize": "compact",
+                "outputsize": "full",
                 "apikey": key,
             },
             timeout=20,
@@ -228,6 +249,8 @@ def quote_bundle(ticker: str) -> dict:
     ticker = ticker.upper()
     ensure_history(ticker)
     last = last_bar(ticker)
+    if last is None:
+        raise MarketDataError(f"No usable price history for {ticker}.")
     prev = previous_bar(ticker)
     symbol = get_symbol(ticker) or {}
     overview = {}
@@ -258,5 +281,5 @@ def quote_bundle(ticker: str) -> dict:
         "change_pct": change_pct,
         "as_of": last["closing_date"],
         "overview": overview,
-        "news": fixtures.news_for(ticker),
+        "news": fixtures.news_for(ticker) if ticker in fixtures.UNIVERSE else [],
     }

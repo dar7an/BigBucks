@@ -68,4 +68,4 @@ class AuthActions:
         )
 
     def logout(self):
-        return self._client.get("/auth/logout", follow_redirects=True)
+        return self._client.post("/auth/logout", follow_redirects=True)

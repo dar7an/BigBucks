@@ -4,9 +4,9 @@ import pytest
 
 from bigbucks.db import get_db
 from bigbucks.ledger import (
-    InvalidQuantity,
     InsufficientCash,
     InsufficientShares,
+    InvalidQuantity,
     cash_balance,
     execute_trade,
     holding_qty,
@@ -73,9 +73,11 @@ def test_sell_credits_cash_keeps_history(app, auth):
         execute_trade(uid, "MSFT", 4, "sell")
         assert holding_qty(uid, "MSFT") == 0
         assert cash_balance(uid) == pytest.approx(cash_mid + round(px * 4, 2))
-        rows = get_db().execute(
-            "SELECT COUNT(*) AS n FROM historic_prices WHERE ticker = 'MSFT'"
-        ).fetchone()
+        rows = (
+            get_db()
+            .execute("SELECT COUNT(*) AS n FROM historic_prices WHERE ticker = 'MSFT'")
+            .fetchone()
+        )
         assert rows["n"] > 100
         assert len(transactions_for(uid)) == 2
 

@@ -16,6 +16,7 @@
     <input type="hidden" name="intent" value="email">
     <h2>Change email</h2>
     {{ field('email', 'New email', type='email', value=g.user['email'], required=true, autocomplete='email') }}
+    {{ field('email_current_password', 'Current password', type='password', required=true, autocomplete='current-password') }}
     <button type="submit">Update email</button>
   </form>
   <form method="post" class="card stack">

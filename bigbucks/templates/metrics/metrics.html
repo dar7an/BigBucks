@@ -2,18 +2,21 @@
 {% set active = active|default('metrics') %}
 {% block title %}Metrics{% endblock %}
 {% block head %}
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
 {% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
     <p class="eyebrow">Risk and return</p>
     <h1>{% if subject %}{{ subject.username }}’s book{% else %}Portfolio metrics{% endif %}</h1>
-    <p class="subhead">{{ n_obs }} overlapping sessions · last {{ lookback_days }} days · r<sub>f</sub> {{ rf_annual|pct }} annual</p>
+    <p class="subhead">{{ n_obs }} overlapping sessions · last {{ lookback_days }} days ({{ window_start }} to {{ window_end }}) · r<sub>f</sub> {{ rf_annual|pct }} annual</p>
   </div>
 </header>
 {% if equal_weight_note %}
   <p class="callout">{{ equal_weight_note }}</p>
+{% endif %}
+{% if excluded_tickers %}
+  <p class="callout">Excluded without usable prices: {{ excluded_tickers|join(', ') }}.</p>
 {% endif %}
 
 <section class="stat-grid" aria-label="Headline metrics">
@@ -42,16 +45,16 @@
 <p class="callout">{{ notes }}</p>
 
 <section class="panel">
-  <h2>Mark-to-market weights</h2>
-  <p class="panel-meta">w<sub>i</sub> = q<sub>i</sub>P<sub>i</sub> / Σ q<sub>j</sub>P<sub>j</sub>. Cash is excluded from this mix.</p>
+  <h2>{% if system_view %}Equal weights{% else %}Mark-to-market weights{% endif %}</h2>
+  <p class="panel-meta">{% if system_view %}Each unique held ticker receives equal weight.{% else %}w<sub>i</sub> = q<sub>i</sub>P<sub>i</sub> / Σ q<sub>j</sub>P<sub>j</sub>. Cash is excluded from this mix.{% endif %}</p>
   <div class="table-scroll">
     <table>
       <thead>
         <tr>
           <th scope="col">Ticker</th>
-          <th scope="col" class="num">Shares</th>
+          {% if not system_view %}<th scope="col" class="num">Shares</th>{% endif %}
           <th scope="col" class="num">Last</th>
-          <th scope="col" class="num">Value</th>
+          {% if not system_view %}<th scope="col" class="num">Value</th>{% endif %}
           <th scope="col" class="num">Weight</th>
           <th scope="col" class="num">E[r] ann.</th>
         </tr>
@@ -60,9 +63,9 @@
         {% for ticker in tickers %}
           <tr>
             <td>{{ ticker }}</td>
-            <td class="num">{{ quantities[loop.index0]|shares }}</td>
+            {% if not system_view %}<td class="num">{{ quantities[loop.index0]|shares }}</td>{% endif %}
             <td class="num">{{ last_prices[loop.index0]|usd }}</td>
-            <td class="num">{{ market_values[loop.index0]|usd }}</td>
+            {% if not system_view %}<td class="num">{{ market_values[loop.index0]|usd }}</td>{% endif %}
             <td class="num">{{ weight_vector[loop.index0]|pct }}</td>
             <td class="num">{{ expected_returns[loop.index0]|pct }}</td>
           </tr>
@@ -131,11 +134,12 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='charts.js') }}"></script>
-<script>
+<script nonce="{{ g.csp_nonce }}">
   BigBucksCharts.frontier(
     {{ returns_volatilities | tojson }},
     {{ portfolio_volatility | tojson }},
-    {{ portfolio_return | tojson }}
+    {{ portfolio_return | tojson }},
+    {{ gmv_point | tojson }}
   );
 </script>
 {% endblock %}

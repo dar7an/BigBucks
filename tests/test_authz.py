@@ -12,9 +12,10 @@ def test_home_logout_link_is_logout(client, auth):
     auth.login()
     home = client.get("/home")
     assert home.status_code == 200
-    assert b'href="/auth/logout"' in home.data
+    assert b'action="/auth/logout"' in home.data
     assert b"Log out" in home.data
-    logged_out = client.get("/auth/logout", follow_redirects=False)
+    assert client.get("/auth/logout", follow_redirects=False).status_code == 405
+    logged_out = client.post("/auth/logout", follow_redirects=False)
     assert logged_out.status_code == 302
     follow = client.get("/home")
     assert follow.status_code == 302
@@ -72,7 +73,7 @@ def test_password_change_requires_current(client, auth):
     )
     assert b"Current password is incorrect" in res.data
     # old password still works
-    client.get("/auth/logout")
+    client.post("/auth/logout")
     again = client.post(
         "/auth/login",
         data={"username": "alice", "password": "alicepass"},

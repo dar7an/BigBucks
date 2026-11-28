@@ -779,3 +779,36 @@ code {
     outline: 2px solid Highlight;
   }
 }
+
+.nav-form {
+  margin: 0;
+}
+
+.nav-form .nav-logout {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--nav-muted);
+  font: inherit;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.nav-form .nav-logout:hover {
+  color: oklch(0.86 0.08 25);
+  background: oklch(1 0 0 / 0.08);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  padding-block: 0.8rem;
+}
+
+.chart canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
