@@ -77,7 +77,7 @@ Copy `.env.example` to `.env` and change values there. Never commit `.env`.
 | `RISK_FREE_RATE` | `0.043` | Annual decimal used in Sharpe. |
 | `STARTING_CASH` | `1000000` | Pretend cash for each new account. |
 | `SEED_DEMO_USERS` | `1` | Seeds public demo users on `init-db`. Set `0` when sharing. |
-| `SESSION_COOKIE_SECURE` | `0` | Set `1` behind HTTPS. |
+| `SESSION_COOKIE_SECURE` | auto | Secure in production, off in local development; override only if needed. |
 
 Locally, if `SECRET_KEY` is absent, BigBucks creates a random key in Flask's instance folder. In production it refuses to boot without `SECRET_KEY`, because using a public default would let attackers forge sessions.
 
@@ -89,7 +89,6 @@ A small production run can be:
 pip install -r requirements.txt
 export BIGBUCKS_ENV=production
 export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-export SESSION_COOKIE_SECURE=1
 export SEED_DEMO_USERS=0
 flask --app bigbucks init-db --yes   # first install only; this erases existing data
 gunicorn 'bigbucks:create_app()' --bind 127.0.0.1:8000 --workers 2

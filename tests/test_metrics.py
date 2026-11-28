@@ -146,3 +146,34 @@ def test_window_anchors_to_last_data_date_and_equal_weights():
     )
     assert report.window_end == idx[-1]
     assert report.weights == [pytest.approx(0.5), pytest.approx(0.5)]
+
+
+def test_alpha_vantage_parser_skips_invalid_and_falls_back_to_close():
+    from datetime import date, timedelta
+
+    from bigbucks.market import _parse_av_daily
+
+    today = date.today().isoformat()
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    rows = _parse_av_daily(
+        {
+            "Time Series (Daily)": {
+                today: {
+                    "1. open": "100",
+                    "2. high": "101",
+                    "3. low": "99",
+                    "4. close": "100.5",
+                    "5. volume": "1000",
+                },
+                yesterday: {
+                    "1. open": "0",
+                    "2. high": "101",
+                    "3. low": "99",
+                    "4. close": "100.5",
+                    "5. volume": "1000",
+                },
+            }
+        }
+    )
+    assert len(rows) == 1
+    assert rows[0]["adj_close_price"] == pytest.approx(100.5)
