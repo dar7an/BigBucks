@@ -131,3 +131,48 @@ def test_export_bound(client, user):
     client.application.config["EXPORT_MAX_ENTRIES"] = 0
     assert client.get("/api/v2/activity/export.csv").status_code == 413
     assert client.get("/api/v2/account/export").status_code == 413
+
+
+def test_immutable_hashed_static_asset_and_access_log_format(client):
+    from pathlib import Path
+
+    asset_dir = Path(client.application.static_folder or "") / "app" / "assets"
+    if asset_dir.exists():
+        hashed = next(
+            (
+                p
+                for p in asset_dir.iterdir()
+                if "-CMaYQkll" in p.name or len(p.stem.split("-")[-1]) >= 8
+            ),
+            None,
+        )
+        if hashed is not None:
+            response = client.get(f"/static/app/assets/{hashed.name}")
+            assert response.headers.get("Cache-Control") == "public, max-age=31536000, immutable"
+            response.get_data()
+            response.close()
+    dockerfile = Path("Dockerfile").read_text()
+    assert "--access-logformat" in dockerfile
+    assert "%(U)s" in dockerfile
+    assert "%(r)s" not in dockerfile
+
+
+def test_corporate_action_flag_freezes_position(client, user, app):
+    from datetime import UTC, datetime
+
+    from bigbucks.db import get_session
+    from bigbucks.models import Instrument
+
+    assert order(client, quantity="1").status_code == 201
+    with app.test_request_context():
+        session = get_session()
+        instrument = session.get(Instrument, "AAPL") or Instrument(ticker="AAPL")
+        instrument.corporate_action_event_date = datetime.now(UTC).date()
+        instrument.corporate_action_reason = "possible split-like price discontinuity (2)"
+        session.add(instrument)
+        session.commit()
+    blocked = order(client, quantity="1")
+    assert blocked.status_code == 409
+    assert blocked.json["code"] == "corporate_action_frozen"
+    position = client.get("/api/v2/portfolio").json["positions"][0]
+    assert position["corporate_action_frozen"] is True
