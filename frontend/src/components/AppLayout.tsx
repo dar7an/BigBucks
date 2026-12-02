@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {Link, NavLink, Outlet, useLocation} from 'react-router';
+import {Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger} from '@ui-sdk/react/menu';
 import {useAuth} from '../auth';
 import {usePortfolio} from '../portfolio';
 import {cents} from '../lib/format';
@@ -16,18 +17,7 @@ export function AppLayout() {
   const {user, logout} = useAuth();
   const portfolio = usePortfolio();
   const location = useLocation();
-  const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
-  const menuOpen = menuOpenPath === location.pathname;
   const [logoutError, setLogoutError] = useState('');
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    function close(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenuOpenPath(null);
-    }
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [menuOpen]);
 
   async function signOut() {
     setLogoutError('');
@@ -39,10 +29,22 @@ export function AppLayout() {
   }
 
   const links = navItems.map(item => (
-    <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMenuOpenPath(null)} className={({isActive}) => `nav-link${isActive ? ' active' : ''}`}>
+    <NavLink key={item.to} to={item.to} end={item.end} className={({isActive}) => `nav-link${isActive ? ' active' : ''}`}>
       {item.label}
     </NavLink>
   ));
+  const menuLinks = navItems.map(item => {
+    const active = item.end ? location.pathname === item.to : location.pathname.startsWith(item.to);
+    return (
+      <MenuItem
+        key={item.to}
+        value={item.to}
+        render={<Link to={item.to} className={`menu-nav-link${active ? ' active' : ''}`} />}
+      >
+        {item.label}
+      </MenuItem>
+    );
+  });
 
   return (
     <div className="app-shell">
@@ -62,16 +64,20 @@ export function AppLayout() {
             <Button variant="quiet" className="signout-button" onClick={signOut} pendingAnnouncement="Signing out">
               Sign out
             </Button>
-            <button className="menu-button" type="button" aria-expanded={menuOpen} aria-controls="mobile-navigation" onClick={() => setMenuOpenPath(menuOpen ? null : location.pathname)}>
-              {menuOpen ? 'Close' : 'Menu'}
-            </button>
+            <Menu presentation="auto">
+              <MenuTrigger className="menu-button" aria-label="Open navigation menu">
+                Menu
+              </MenuTrigger>
+              <MenuContent className="mobile-menu-content" align="end" sideOffset={0}>
+                {menuLinks}
+                <MenuSeparator />
+                <MenuItem value="signout" onSelect={() => signOut()}>
+                  Sign out
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           </div>
         </div>
-        {menuOpen && (
-          <nav id="mobile-navigation" className="mobile-nav" aria-label="Primary mobile">
-            {links}
-          </nav>
-        )}
       </header>
       {logoutError && <p className="nav-error" role="alert">{logoutError}</p>}
       <main className="page-shell">

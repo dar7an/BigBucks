@@ -8,6 +8,7 @@ import {
   ComboboxItem,
   ComboboxLabel,
   ComboboxList,
+  ComboboxStatus,
 } from '@ui-sdk/react/combobox';
 import {api} from '../api';
 import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader} from '../components/States';
@@ -36,6 +37,7 @@ export function MarketsPage() {
           filter={false}
           status={loading ? 'loading' : search.error ? 'error' : 'idle'}
           autoHighlight="always"
+          presentation="auto"
           onValueChange={value => {
             if (typeof value === 'string' && value) navigate(`/markets/${encodeURIComponent(value)}`);
           }}
@@ -43,6 +45,15 @@ export function MarketsPage() {
           <ComboboxLabel id="market-search-label">Ticker or company</ComboboxLabel>
           <ComboboxInput placeholder="Search markets" autoComplete="off" spellCheck={false} />
           <ComboboxContent>
+            <ComboboxStatus className="sr-only">
+              {state =>
+                state.status === 'error'
+                  ? 'Search unavailable.'
+                  : state.loading
+                    ? 'Searching.'
+                    : `${state.count} ${state.count === 1 ? 'result' : 'results'}`
+              }
+            </ComboboxStatus>
             <ComboboxEmpty>{loading ? 'Searching.' : query.trim() ? 'No symbols found.' : 'Type to search.'}</ComboboxEmpty>
             <ComboboxList>
               {results.map(result => (

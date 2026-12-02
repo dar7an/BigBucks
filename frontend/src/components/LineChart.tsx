@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {cents, shortDate} from '../lib/format';
 
 export type LineChartPoint = {date: string; values: (number | null)[]};
@@ -11,14 +11,48 @@ type LineChartProps = {
   valueFormatter?: (value: number | null) => string;
 };
 
-const width = 720;
-const height = 280;
-const margin = {top: 18, right: 14, bottom: 34, left: 66};
-const innerWidth = width - margin.left - margin.right;
-const innerHeight = height - margin.top - margin.bottom;
+function axisCents(value: number): string {
+  const dollars = value / 100;
+  const absolute = Math.abs(dollars);
+  const digits = absolute >= 100 ? 0 : absolute >= 10 ? 1 : 2;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(dollars);
+}
 
 export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], valueFormatter = cents}: LineChartProps) {
+  const frameRef = useRef<HTMLElement | null>(null);
+  const [frameWidth, setFrameWidth] = useState(720);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    const element = frameRef.current;
+    if (!element) return;
+    const updateWidth = () => {
+      const nextWidth = Math.floor(element.getBoundingClientRect().width);
+      if (nextWidth > 0) {
+        setFrameWidth(currentWidth => (Math.abs(currentWidth - nextWidth) > 1 ? nextWidth : currentWidth));
+      }
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWidth);
+      return () => window.removeEventListener('resize', updateWidth);
+    }
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const width = Math.max(280, frameWidth);
+  const compact = width < 520;
+  const height = compact ? 220 : 280;
+  const margin = compact ? {top: 16, right: 10, bottom: 30, left: 54} : {top: 18, right: 14, bottom: 34, left: 66};
+  const innerWidth = width - margin.left - margin.right;
+  const innerHeight = height - margin.top - margin.bottom;
 
   const model = useMemo(() => {
     const values = points.flatMap(point => point.values.filter((value): value is number => value !== null));
@@ -38,12 +72,7 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
       margin.left + (points.length === 1 ? innerWidth / 2 : (index / (points.length - 1)) * innerWidth);
     const y = (value: number) => margin.top + (1 - (value - min) / (max - min)) * innerHeight;
     const paths = seriesNames.map((_, seriesIndex) => {
-      if (points.length === 1) {
-        const value = points[0].values[seriesIndex];
-        return value === null
-          ? ''
-          : `M${margin.left} ${y(value).toFixed(2)}L${width - margin.right} ${y(value).toFixed(2)}`;
-      }
+      if (points.length === 1) return '';
       let path = '';
       let open = false;
       points.forEach((point, index) => {
@@ -57,12 +86,13 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
       });
       return path;
     });
-    const ticks = Array.from({length: 5}, (_, index) => {
-      const ratio = index / 4;
+    const tickCount = compact ? 4 : 5;
+    const ticks = Array.from({length: tickCount}, (_, index) => {
+      const ratio = index / (tickCount - 1);
       return {y: margin.top + ratio * innerHeight, value: max - ratio * (max - min)};
     });
     return {min, max, x, y, paths, ticks};
-  }, [points, seriesNames]);
+  }, [compact, innerHeight, innerWidth, margin.left, margin.top, points, seriesNames]);
 
   if (!model) {
     return (
@@ -72,10 +102,15 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
     );
   }
 
+  const seriesOrder = seriesNames
+    .map((_, index) => index)
+    .sort((a, b) => Number(!dashedSeries.includes(a)) - Number(!dashedSeries.includes(b)));
   const hoverPoint = hoverIndex === null ? null : points[hoverIndex];
-  const labelIndexes = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].filter(
+  const middleIndex = Math.floor((points.length - 1) / 2);
+  const labelIndexes = [...new Set(compact ? [0, points.length - 1] : [0, middleIndex, points.length - 1])].filter(
     index => index >= 0,
   );
+  const hoverTextX = hoverIndex === null ? margin.left : Math.min(width - 172, Math.max(margin.left + 4, model.x(hoverIndex) + 8));
 
   function updateHover(clientX: number, currentTarget: SVGSVGElement) {
     const rect = currentTarget.getBoundingClientRect();
@@ -86,7 +121,7 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
   }
 
   return (
-    <figure className="chart-frame">
+    <figure className="chart-frame" ref={frameRef}>
       <svg
         className="line-chart"
         viewBox={`0 0 ${width} ${height}`}
@@ -99,20 +134,33 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
           <g key={index}>
             <line className="chart-grid" x1={margin.left} x2={width - margin.right} y1={tick.y} y2={tick.y} />
             <text className="chart-tick" x={margin.left - 8} y={tick.y + 4} textAnchor="end">
-              {valueFormatter(tick.value)}
+              {axisCents(tick.value)}
             </text>
           </g>
         ))}
         <line className="chart-baseline" x1={margin.left} x2={width - margin.right} y1={height - margin.bottom} y2={height - margin.bottom} />
-        {model.paths.map((path, index) => (
+        {seriesOrder.map(index => (
           <path
             key={seriesNames[index]}
             className={`chart-series chart-series-${index} ${dashedSeries.includes(index) ? 'chart-series-dashed' : ''}`}
-            d={path}
+            d={model.paths[index]}
           />
         ))}
+        {points.length === 1 &&
+          seriesOrder.map(seriesIndex => {
+            const value = points[0].values[seriesIndex];
+            return value === null ? null : (
+              <circle
+                key={seriesNames[seriesIndex]}
+                className={`chart-single-point chart-series-${seriesIndex}`}
+                cx={model.x(0)}
+                cy={model.y(value)}
+                r="3"
+              />
+            );
+          })}
         {labelIndexes.map(index => (
-          <text key={points[index].date} className="chart-date" x={model.x(index)} y={height - 10} textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}>
+          <text key={points[index].date} className="chart-date" x={model.x(index)} y={height - 8} textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}>
             {shortDate(points[index].date)}
           </text>
         ))}
@@ -124,17 +172,18 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
                 <circle key={seriesNames[seriesIndex]} cx={model.x(hoverIndex)} cy={model.y(value)} r="3" className={`chart-hover-point chart-series-${seriesIndex}`} />
               ),
             )}
-            <text x={Math.min(width - 190, Math.max(margin.left + 4, model.x(hoverIndex) + 8))} y={margin.top + 5}>
+            <text x={hoverTextX} y={margin.top + 5}>
               {shortDate(hoverPoint.date)}
             </text>
             {hoverPoint.values.map((value, seriesIndex) => (
-              <text key={seriesNames[seriesIndex]} x={Math.min(width - 190, Math.max(margin.left + 4, model.x(hoverIndex) + 8))} y={margin.top + 21 + seriesIndex * 15}>
+              <text key={seriesNames[seriesIndex]} x={hoverTextX} y={margin.top + 21 + seriesIndex * 15}>
                 {seriesNames[seriesIndex]} {valueFormatter(value)}
               </text>
             ))}
           </g>
         )}
       </svg>
+      {points.length === 1 && <p className="chart-note">Only one day of data is available.</p>}
       {seriesNames.length > 1 && (
         <figcaption className="chart-legend">
           {seriesNames.map((name, index) => (
