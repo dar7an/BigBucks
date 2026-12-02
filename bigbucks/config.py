@@ -32,6 +32,15 @@ def _int(name: str, default: str) -> int:
         raise ValueError(f"{name} must be an integer, got {raw!r}.") from exc
 
 
+def normalize_database_url(url: str) -> str:
+    """Accept common Postgres URL spellings and pin the psycopg 3 driver."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
 APP_ENV = _env("BIGBUCKS_ENV", "development").lower()
 IS_PRODUCTION = APP_ENV == "production"
 

@@ -18,6 +18,7 @@ from .base import (
     ProviderUnavailable,
     SearchResult,
     UnknownSymbol,
+    guard_provider_response,
 )
 
 BASE_URL = "https://api.twelvedata.com"
@@ -38,10 +39,9 @@ class TwelveDataProvider(HttpProvider):
     licensed = True
 
     def __init__(self, api_key: str, timeout: float = 4.0, session: requests.Session | None = None):
-        super().__init__(timeout, session)
         if not api_key:
             raise ValueError("TWELVE_DATA_API_KEY is required")
-        self.http.headers["Authorization"] = f"apikey {api_key}"
+        super().__init__(timeout, session, headers={"Authorization": f"apikey {api_key}"})
 
     def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         payload = self.get_json(f"{BASE_URL}{path}", params=params)
@@ -54,6 +54,7 @@ class TwelveDataProvider(HttpProvider):
             raise ProviderUnavailable("Market data is temporarily unavailable.")
         return payload
 
+    @guard_provider_response
     def quote(self, ticker: str) -> ProviderQuote:
         data = self._get("/quote", {"symbol": ticker, "interval": "1day"})
         price = _cents(data.get("close"))
@@ -62,7 +63,7 @@ class TwelveDataProvider(HttpProvider):
             raise ProviderUnavailable(f"No current price for {ticker}.")
         is_open = data.get("is_market_open")
         return ProviderQuote(
-            ticker=ticker,
+            ticker=str(data.get("symbol") or ticker).upper(),
             price_cents=price,
             previous_close_cents=_cents(data.get("previous_close")),
             currency=str(data.get("currency") or "USD"),
@@ -73,6 +74,7 @@ class TwelveDataProvider(HttpProvider):
             exchange=data.get("exchange"),
         )
 
+    @guard_provider_response
     def daily_bars(self, ticker: str, start: date) -> list[ProviderBar]:
         data = self._get(
             "/time_series",
@@ -82,6 +84,7 @@ class TwelveDataProvider(HttpProvider):
                 "start_date": start.isoformat(),
                 "order": "ASC",
                 "outputsize": 5000,
+                "adjust": "none",
             },
         )
         bars = []
@@ -107,6 +110,7 @@ class TwelveDataProvider(HttpProvider):
         bars.sort(key=lambda b: b.date)
         return bars
 
+    @guard_provider_response
     def search(self, query: str) -> list[SearchResult]:
         data = self._get("/symbol_search", {"symbol": query, "outputsize": 10})
         return [

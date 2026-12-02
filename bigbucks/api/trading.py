@@ -21,6 +21,11 @@ from ..validation import normalize_ticker, valid_ticker
 from . import ApiError, bp, error, int_field, json_body, login_required
 
 SERIES_RANGES = {"1m": 30, "3m": 91, "1y": 365, "5y": 5 * 365}
+FILL_POLICY = "Filled at the delayed reference price shown, as of its timestamp."
+
+
+def _order_payload(entry, replayed: bool) -> dict:
+    return {"order": ledger.entry_json(entry), "replayed": replayed, "fill_policy": FILL_POLICY}
 
 
 def _market_error(exc: MarketDataError):
@@ -132,7 +137,7 @@ def place_order():
                 409,
                 "idempotency_conflict",
             )
-        return jsonify({"order": ledger.entry_json(existing), "replayed": True})
+        return jsonify(_order_payload(existing, True))
     try:
         quote = get_quote(order.ticker, require_fresh=True)
     except MarketDataError as exc:
@@ -142,13 +147,7 @@ def place_order():
     except ledger.LedgerError as exc:
         return error(str(exc), exc.status, exc.code)
     return (
-        jsonify(
-            {
-                "order": ledger.entry_json(entry),
-                "replayed": replayed,
-                "fill_policy": "Filled at the delayed reference price shown, as of its timestamp.",
-            }
-        ),
+        jsonify(_order_payload(entry, replayed)),
         200 if replayed else 201,
     )
 

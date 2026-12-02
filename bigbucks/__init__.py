@@ -9,10 +9,11 @@ from typing import Any
 
 from flask import Flask, abort, jsonify, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from sqlalchemy.engine import make_url
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .config import DEV_ONLY_PROVIDERS, LICENSED_PROVIDERS, MAIL_BACKENDS
+from .config import DEV_ONLY_PROVIDERS, LICENSED_PROVIDERS, MAIL_BACKENDS, normalize_database_url
 
 csrf = CSRFProtect()
 log = logging.getLogger(__name__)
@@ -28,6 +29,44 @@ class ConfigurationError(RuntimeError):
 
 def _validate_config(app: Flask) -> None:
     production = app.config["APP_ENV"] == "production"
+    if app.config["APP_ENV"] not in {"development", "test", "production"}:
+        raise ConfigurationError(
+            f"BIGBUCKS_ENV must be development, test, or production; got {app.config['APP_ENV']!r}."
+        )
+
+    database = str(app.config.get("DATABASE_URL") or "")
+    database_backend = None
+    if database:
+        try:
+            database_backend = make_url(normalize_database_url(database)).get_backend_name()
+        except Exception as exc:
+            raise ConfigurationError(
+                "DATABASE_URL is not a valid SQLAlchemy database URL."
+            ) from exc
+        if database_backend not in {"sqlite", "postgresql"}:
+            raise ConfigurationError("DATABASE_URL must use SQLite (development) or Postgres.")
+        if database_backend == "postgresql":
+            driver = make_url(normalize_database_url(database)).drivername
+            if driver != "postgresql+psycopg":
+                raise ConfigurationError("Postgres DATABASE_URL must use the psycopg 3 driver.")
+
+    numeric_settings = (
+        ("MARKET_DATA_TIMEOUT_SECONDS", float(app.config["MARKET_DATA_TIMEOUT_SECONDS"])),
+        ("QUOTE_TTL_SECONDS", int(app.config["QUOTE_TTL_SECONDS"])),
+        ("BARS_TTL_SECONDS", int(app.config["BARS_TTL_SECONDS"])),
+        ("PASSWORD_RESET_TTL_MINUTES", int(app.config["PASSWORD_RESET_TTL_MINUTES"])),
+        ("SESSION_LIFETIME_DAYS", app.config["PERMANENT_SESSION_LIFETIME"].days),
+    )
+    invalid_numeric = [name for name, value in numeric_settings if value <= 0]
+    if invalid_numeric:
+        raise ConfigurationError(
+            "These settings must be positive: " + ", ".join(invalid_numeric) + "."
+        )
+    if not 1 <= int(app.config["SMTP_PORT"]) <= 65535:
+        raise ConfigurationError("SMTP_PORT must be between 1 and 65535.")
+    if int(app.config["TRUST_PROXY_HOPS"]) < 0:
+        raise ConfigurationError("TRUST_PROXY_HOPS cannot be negative.")
+
     provider = str(app.config.get("MARKET_DATA_PROVIDER") or "")
     known = LICENSED_PROVIDERS | DEV_ONLY_PROVIDERS
     if provider not in known:
@@ -48,8 +87,10 @@ def _validate_config(app: Flask) -> None:
     problems = []
     if len(str(app.config.get("SECRET_KEY") or "")) < 32:
         problems.append("SECRET_KEY must be set to at least 32 random characters")
-    if not app.config.get("DATABASE_URL"):
+    if not database:
         problems.append("DATABASE_URL must point at the production database (Postgres)")
+    elif database_backend != "postgresql":
+        problems.append("DATABASE_URL must use Postgres in production; SQLite is development-only")
     if provider in DEV_ONLY_PROVIDERS:
         problems.append(
             f"MARKET_DATA_PROVIDER={provider} is development-only; configure a licensed provider"
@@ -64,6 +105,10 @@ def _validate_config(app: Flask) -> None:
         problems.append("MAIL_BACKEND=smtp requires SMTP_HOST and MAIL_FROM")
     if app.config.get("MAIL_BACKEND") == "smtp" and not app.config.get("PUBLIC_BASE_URL"):
         problems.append("MAIL_BACKEND=smtp requires PUBLIC_BASE_URL for reset links")
+    elif app.config.get("MAIL_BACKEND") == "smtp" and not str(
+        app.config.get("PUBLIC_BASE_URL")
+    ).startswith("https://"):
+        problems.append("PUBLIC_BASE_URL must use https in production")
     if problems:
         raise ConfigurationError("Refusing to start in production: " + "; ".join(problems) + ".")
 
@@ -80,7 +125,19 @@ def _ensure_secret_key(app: Flask) -> None:
     app.config["SECRET_KEY"] = key_path.read_text(encoding="utf-8").strip()
 
 
+def _configure_logging() -> None:
+    if not logging.getLogger().handlers:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+        )
+    # Alembic plugin registration messages are noisy on every process/probe and
+    # add no operational signal; migration upgrade messages remain visible.
+    logging.getLogger("alembic.runtime.plugins").setLevel(logging.WARNING)
+
+
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
+    _configure_logging()
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object("bigbucks.config.Config")
     if test_config:
@@ -123,8 +180,9 @@ def _register_health(app: Flask) -> None:
         try:
             db.ping()
             current, head = db.migration_status(app)
-        except Exception:
-            log.exception("readiness check failed")
+        except Exception as exc:
+            # Do not copy driver exception text into logs: it can contain connection details.
+            log.warning("readiness check failed with %s", type(exc).__name__)
             return jsonify({"status": "unavailable", "database": "unreachable"}), 503
         if current != head:
             return jsonify(

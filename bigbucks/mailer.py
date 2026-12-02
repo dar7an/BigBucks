@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import smtplib
+from concurrent.futures import ThreadPoolExecutor
 from email.message import EmailMessage
 
 from flask import current_app
 
 log = logging.getLogger(__name__)
+_MAIL_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="bigbucks-mail")
 
 
 class MailUnavailable(RuntimeError):
@@ -40,3 +42,19 @@ def send(to: str, subject: str, body: str) -> None:
         if cfg.get("SMTP_USERNAME"):
             smtp.login(cfg["SMTP_USERNAME"], cfg["SMTP_PASSWORD"])
         smtp.send_message(message)
+
+
+def send_in_background(app, to: str, subject: str, body: str) -> None:
+    """Send reset mail outside the request so SMTP latency cannot enumerate accounts."""
+
+    def deliver() -> None:
+        with app.app_context():
+            try:
+                send(to, subject, body)
+            except Exception:
+                app.logger.exception("background password-reset email failed")
+
+    if app.config.get("TESTING"):
+        deliver()
+    else:
+        _MAIL_EXECUTOR.submit(deliver)

@@ -132,16 +132,14 @@ def request_password_reset():
         token = auth.create_reset_token(user)
         base = current_app.config.get("PUBLIC_BASE_URL") or "http://127.0.0.1:5000"
         minutes = current_app.config["PASSWORD_RESET_TTL_MINUTES"]
-        try:
-            mailer.send(
-                user.email,
-                "Reset your BigBucks password",
-                f"Use this link to choose a new password. It expires in {minutes} minutes and "
-                f"works once.\n\n{base}/reset-password?token={token}\n\n"
-                "If you did not ask for this, you can ignore this email.",
-            )
-        except Exception:
-            current_app.logger.exception("password reset email failed")
+        mailer.send_in_background(
+            current_app._get_current_object(),
+            user.email,
+            "Reset your BigBucks password",
+            f"Use this link to choose a new password. It expires in {minutes} minutes and "
+            f"works once.\n\n{base}/reset-password?token={token}\n\n"
+            "If you did not ask for this, you can ignore this email.",
+        )
     return jsonify({"ok": True}), 202
 
 
