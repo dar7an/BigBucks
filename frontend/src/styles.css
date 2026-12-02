@@ -1701,11 +1701,11 @@ dd {
   [data-slot='input'],
   [data-slot='combobox-input'],
   [data-slot='password-input'] {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   [data-slot='password-input-control'] {
-    min-height: 38px;
+    min-height: 42px;
   }
 
   [data-slot='password-input-toggle'] {
@@ -1715,20 +1715,20 @@ dd {
   .button,
   button.button,
   a.button {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .menu-button {
     min-width: 44px;
-    min-height: 40px;
+    min-height: 44px;
   }
 
   [data-slot='segmented-control'] {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   [data-slot='segmented-control-item'] {
-    min-height: 34px;
+    min-height: 38px;
     padding-inline: 12px;
     font-size: 11px;
   }
