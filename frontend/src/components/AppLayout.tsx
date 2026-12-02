@@ -1,10 +1,11 @@
-import {useState} from 'react';
-import {Link, NavLink, Outlet, useLocation} from 'react-router';
-import {Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger} from '@ui-sdk/react/menu';
+import {lazy, Suspense, useEffect, useState} from 'react';
+import {Link, NavLink, Outlet} from 'react-router';
 import {useAuth} from '../auth';
 import {usePortfolio} from '../portfolio';
 import {cents} from '../lib/format';
 import {Button} from './Button';
+
+const MobileNavMenu = lazy(() => import('./MobileNavMenu'));
 
 const navItems = [
   {to: '/', label: 'Overview', end: true},
@@ -13,10 +14,24 @@ const navItems = [
   {to: '/settings', label: 'Settings'},
 ];
 
+function useMobileNavigation() {
+  const [enabled, setEnabled] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 760px)');
+    const update = () => setEnabled(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  return enabled;
+}
+
 export function AppLayout() {
   const {user, logout} = useAuth();
   const portfolio = usePortfolio();
-  const location = useLocation();
+  const mobileNavigation = useMobileNavigation();
   const [logoutError, setLogoutError] = useState('');
 
   async function signOut() {
@@ -33,19 +48,6 @@ export function AppLayout() {
       {item.label}
     </NavLink>
   ));
-  const menuLinks = navItems.map(item => {
-    const active = item.end ? location.pathname === item.to : location.pathname.startsWith(item.to);
-    return (
-      <MenuItem
-        key={item.to}
-        value={item.to}
-        render={<Link to={item.to} className={`menu-nav-link${active ? ' active' : ''}`} />}
-      >
-        {item.label}
-      </MenuItem>
-    );
-  });
-
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -64,18 +66,11 @@ export function AppLayout() {
             <Button variant="quiet" className="signout-button" onClick={signOut} pendingAnnouncement="Signing out">
               Sign out
             </Button>
-            <Menu presentation="auto">
-              <MenuTrigger className="menu-button" aria-label="Open navigation menu">
-                Menu
-              </MenuTrigger>
-              <MenuContent className="mobile-menu-content" align="end" sideOffset={0}>
-                {menuLinks}
-                <MenuSeparator />
-                <MenuItem value="signout" onSelect={() => signOut()}>
-                  Sign out
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+            {mobileNavigation && (
+              <Suspense fallback={<button className="menu-button" type="button" disabled>Menu</button>}>
+                <MobileNavMenu items={navItems} onSignOut={signOut} />
+              </Suspense>
+            )}
           </div>
         </div>
       </header>
