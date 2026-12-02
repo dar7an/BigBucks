@@ -136,6 +136,10 @@ def _authenticated_client(app, source_client):
 
 
 def _post_order_concurrently(app, client, payloads: list[dict]):
+    quote = client.get(f"/api/v2/markets/{payloads[0]['ticker']}").json["quote"]
+    for payload in payloads:
+        payload.setdefault("reviewed_price_cents", quote["price_cents"])
+        payload.setdefault("reviewed_as_of", quote["as_of"])
     barrier = threading.Barrier(len(payloads) + 1)
     responses = []
 

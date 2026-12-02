@@ -18,4 +18,4 @@ RUN useradd --system --user-group --no-create-home --shell /usr/sbin/nologin big
 USER bigbucks
 EXPOSE 8000
 # Run `flask --app bigbucks db upgrade` as a release step before starting new containers.
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--access-logfile", "-", "--no-control-socket", "bigbucks:create_app()"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--access-logfile", "-", "--access-logformat", "%(h)s %(l)s %(u)s %(t)s \"%(m)s %(U)s %(H)s\" %(s)s %(b)s", "--no-control-socket", "bigbucks:create_app()"]

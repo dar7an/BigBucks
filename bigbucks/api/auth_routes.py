@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from flask import current_app, g, jsonify
 from flask_wtf.csrf import generate_csrf
 from sqlalchemy import select
@@ -10,6 +12,7 @@ from ..db import get_session
 from ..ledger import deposit
 from ..models import User
 from ..money import MAX_STARTING_CASH_CENTS, MIN_STARTING_CASH_CENTS
+from ..rate_limit import consume_fixed_window
 from ..validation import display_name_error, normalize_email, password_error, valid_email
 from . import ApiError, bp, error, int_field, json_body
 
@@ -54,6 +57,17 @@ def me():
 
 @bp.post("/auth/register")
 def register():
+    retry = consume_fixed_window(
+        f"register:ip:{auth.client_ip()}",
+        int(current_app.config["RATE_LIMIT_REGISTRATION_PER_IP"]),
+        timedelta(seconds=int(current_app.config["RATE_LIMIT_REGISTRATION_WINDOW_SECONDS"])),
+    )
+    if retry:
+        return error(
+            f"Too many registration attempts. Try again in {retry} seconds.",
+            429,
+            "rate_limited",
+        )
     body = json_body()
     email = normalize_email(body.get("email"))
     password = str(body.get("password") or "")
@@ -93,7 +107,7 @@ def login():
     body = json_body()
     email = normalize_email(body.get("email"))
     password = str(body.get("password") or "")
-    key = f"login:{email}|{auth.client_ip()}"
+    key = f"login:{auth.email_throttle_id(email)}|{auth.client_ip()}"
     remaining = auth.lock_remaining(key)
     if remaining:
         return error(
@@ -123,10 +137,30 @@ def request_password_reset():
     email = normalize_email(json_body().get("email"))
     if not valid_email(email):
         raise ApiError("Enter an email address like name@example.com.")
-    key = f"reset:{email}"
-    if auth.lock_remaining(key):
+    email_id = auth.email_throttle_id(email)
+    ip = auth.client_ip()
+    retries = [
+        consume_fixed_window(key, limit, window)
+        for key, limit, window in (
+            (
+                f"reset:email-ip:{email_id}|{ip}",
+                int(current_app.config["RATE_LIMIT_RESET_EMAIL_IP"]),
+                timedelta(hours=1),
+            ),
+            (
+                f"reset:ip:{ip}",
+                int(current_app.config["RATE_LIMIT_RESET_IP"]),
+                timedelta(hours=1),
+            ),
+            (
+                f"reset:email:{email_id}",
+                int(current_app.config["RATE_LIMIT_RESET_EMAIL"]),
+                timedelta(hours=24),
+            ),
+        )
+    ]
+    if any(retries):
         return jsonify({"ok": True}), 202
-    auth.record_failure(key, limit=auth.RESET_REQUESTS_PER_WINDOW, lock=auth.LOGIN_WINDOW)
     user = get_session().scalar(select(User).where(User.email == email))
     if user is not None:
         token = auth.create_reset_token(user)
@@ -137,7 +171,7 @@ def request_password_reset():
             user.email,
             "Reset your BigBucks password",
             f"Use this link to choose a new password. It expires in {minutes} minutes and "
-            f"works once.\n\n{base}/reset-password?token={token}\n\n"
+            f"works once.\n\n{base}/reset-password#token={token}\n\n"
             "If you did not ask for this, you can ignore this email.",
         )
     return jsonify({"ok": True}), 202

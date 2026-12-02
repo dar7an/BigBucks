@@ -89,6 +89,8 @@ export type Quote = {
   fetched_at: string;
   delayed: boolean;
   stale: boolean;
+  latency: 'real_time' | 'delayed' | 'end_of_day' | 'synthetic' | 'unknown';
+  time_basis: 'provider_timestamp' | 'session_close' | 'synthetic' | 'unknown';
 };
 
 export type MarketDetail = {
@@ -216,8 +218,11 @@ export const api = {
     quantity?: string;
     amount_cents?: number;
     idempotency_key: string;
+    reviewed_price_cents: number;
+    reviewed_as_of: string;
   }) => request<OrderResponse>('/orders', {method: 'POST', body}),
-  activity: (page: number) => request<ActivityPage>(`/activity?page=${page}`),
+  activity: (page: number, type = 'all') =>
+    request<ActivityPage>(`/activity?page=${page}&type=${encodeURIComponent(type)}`),
   updateProfile: (displayName: string) =>
     request<{user: User}>('/account', {method: 'PATCH', body: {display_name: displayName}}),
   changeEmail: (currentPassword: string, email: string) =>

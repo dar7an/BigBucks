@@ -52,6 +52,25 @@ def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
+def enforce_rate_limit(scope: str, user_limit: int, ip_limit: int) -> Any | None:
+    """Apply per-user and per-IP one-minute fixed-window limits to an API route."""
+    from datetime import timedelta
+
+    from .. import auth
+    from ..rate_limit import consume_fixed_window, rate_limit_response
+
+    window = timedelta(minutes=1)
+    ip = auth.client_ip()
+    checks = [(f"{scope}:ip:{ip}", ip_limit)]
+    if getattr(g, "user", None) is not None:
+        checks.insert(0, (f"{scope}:user:{g.user.id}", user_limit))
+    for key, limit in checks:
+        retry = consume_fixed_window(key, limit, window)
+        if retry:
+            return rate_limit_response(retry)
+    return None
+
+
 def int_field(body: dict[str, Any], name: str, *, required: bool = True) -> int | None:
     value = body.get(name)
     if value is None:

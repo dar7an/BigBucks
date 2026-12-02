@@ -36,7 +36,7 @@ def _cents(value: Any) -> int | None:
 
 class TwelveDataProvider(HttpProvider):
     name = "twelvedata"
-    licensed = True
+    production_eligible = True
 
     def __init__(self, api_key: str, timeout: float = 4.0, session: requests.Session | None = None):
         if not api_key:
@@ -66,12 +66,15 @@ class TwelveDataProvider(HttpProvider):
             ticker=str(data.get("symbol") or ticker).upper(),
             price_cents=price,
             previous_close_cents=_cents(data.get("previous_close")),
-            currency=str(data.get("currency") or "USD"),
+            currency=str(data.get("currency")) if data.get("currency") else None,
             market_state="open" if is_open is True else "closed" if is_open is False else "unknown",
             as_of=datetime.fromtimestamp(stamp, UTC),
             source=self.name,
+            latency="unknown",
+            time_basis="provider_timestamp",
             name=data.get("name"),
             exchange=data.get("exchange"),
+            instrument_type=data.get("type"),
         )
 
     @guard_provider_response

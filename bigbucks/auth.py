@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta
 
@@ -104,6 +105,12 @@ def current_session_hash() -> str | None:
 
 def client_ip() -> str:
     return request.remote_addr or "unknown"
+
+
+def email_throttle_id(email: str) -> str:
+    """Keyed hash for email-derived throttle keys; plaintext emails are not retained."""
+    secret = str(current_app.config["SECRET_KEY"]).encode()
+    return hmac.new(secret, email.encode(), hashlib.sha256).hexdigest()
 
 
 def lock_remaining(key: str) -> int:

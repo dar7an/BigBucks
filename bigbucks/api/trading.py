@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
-from flask import Response, g, jsonify, request
+from flask import Response, current_app, g, jsonify, request, stream_with_context
 
 from .. import ledger
 from ..market import MarketDataError, ProviderUnavailable, UnknownSymbol
 from ..market.service import (
     QuoteUnavailable,
+    UnsupportedInstrument,
     get_bars,
     get_quote,
     instrument_json,
@@ -18,10 +19,13 @@ from ..market.service import (
 )
 from ..money import MAX_ORDER_CENTS, QuantityError, micros_to_str, parse_quantity
 from ..validation import normalize_ticker, valid_ticker
-from . import ApiError, bp, error, int_field, json_body, login_required
+from . import ApiError, bp, enforce_rate_limit, error, int_field, json_body, login_required
 
 SERIES_RANGES = {"1m": 30, "3m": 91, "1y": 365, "5y": 5 * 365}
-FILL_POLICY = "Filled at the delayed reference price shown, as of its timestamp."
+FILL_POLICY = (
+    "Immediate paper fill at the reviewed reference price and time when that quote remains "
+    "authoritative; spread, liquidity, slippage, commissions, and taxes are not modeled."
+)
 
 
 def _order_payload(entry, replayed: bool) -> dict:
@@ -31,6 +35,8 @@ def _order_payload(entry, replayed: bool) -> dict:
 def _market_error(exc: MarketDataError):
     if isinstance(exc, UnknownSymbol):
         return error(str(exc), 404, "unknown_symbol")
+    if isinstance(exc, UnsupportedInstrument):
+        return error(str(exc), 422, "unsupported_instrument")
     if isinstance(exc, ProviderUnavailable | QuoteUnavailable):
         return error(str(exc), 503, "market_data_unavailable")
     return error(str(exc), 400, "invalid_symbol")
@@ -54,6 +60,13 @@ def portfolio_history():
 @bp.get("/search")
 @login_required
 def search_symbols():
+    limited = enforce_rate_limit(
+        "search",
+        int(current_app.config["RATE_LIMIT_SEARCH_PER_USER"]),
+        int(current_app.config["RATE_LIMIT_SEARCH_PER_IP"]),
+    )
+    if limited is not None:
+        return limited
     query = request.args.get("q", "").strip()
     if not 1 <= len(query) <= 50:
         raise ApiError("Search for 1–50 characters.")
@@ -67,6 +80,13 @@ def search_symbols():
 @bp.get("/markets/<ticker>")
 @login_required
 def market_detail(ticker: str):
+    limited = enforce_rate_limit(
+        "market",
+        int(current_app.config["RATE_LIMIT_MARKET_PER_USER"]),
+        int(current_app.config["RATE_LIMIT_MARKET_PER_IP"]),
+    )
+    if limited is not None:
+        return limited
     ticker = normalize_ticker(ticker)
     if not valid_ticker(ticker):
         return error("Enter a valid ticker symbol.", 400, "invalid_symbol")
@@ -122,12 +142,35 @@ def _parse_order(body: dict) -> ledger.OrderRequest:
             raise ApiError("Orders are limited to $10,000,000.", code="invalid_amount")
     else:
         raise ApiError("mode must be shares or dollars.")
-    return ledger.OrderRequest(ticker, side, mode, quantity, amount, key)
+    reviewed_price = int_field(body, "reviewed_price_cents")
+    assert reviewed_price is not None
+    if reviewed_price <= 0:
+        raise ApiError("reviewed_price_cents must be positive.", code="invalid_reviewed_quote")
+    try:
+        reviewed_as_of = datetime.fromisoformat(str(body.get("reviewed_as_of") or ""))
+    except ValueError as exc:
+        raise ApiError(
+            "reviewed_as_of must be the ISO timestamp from the reviewed quote.",
+            code="invalid_reviewed_quote",
+        ) from exc
+    if reviewed_as_of.tzinfo is None:
+        raise ApiError("reviewed_as_of must include a timezone.", code="invalid_reviewed_quote")
+    reviewed_as_of = reviewed_as_of.astimezone(UTC)
+    return ledger.OrderRequest(
+        ticker, side, mode, quantity, amount, key, reviewed_price, reviewed_as_of
+    )
 
 
 @bp.post("/orders")
 @login_required
 def place_order():
+    limited = enforce_rate_limit(
+        "orders",
+        int(current_app.config["RATE_LIMIT_ORDER_PER_USER"]),
+        int(current_app.config["RATE_LIMIT_ORDER_PER_IP"]),
+    )
+    if limited is not None:
+        return limited
     order = _parse_order(json_body())
     existing = ledger.find_idempotent(g.user.id, order.idempotency_key)
     if existing is not None:
@@ -142,6 +185,14 @@ def place_order():
         quote = get_quote(order.ticker, require_fresh=True)
     except MarketDataError as exc:
         return _market_error(exc)
+    if quote.price_cents != order.reviewed_price_cents or quote.as_of != order.reviewed_as_of:
+        return jsonify(
+            {
+                "error": "The price changed while you were reviewing. Review the current quote before submitting again.",
+                "code": "quote_changed",
+                "quote": quote.as_json(),
+            }
+        ), 409
     try:
         entry, replayed = ledger.place_order(g.user.id, order, quote)
     except ledger.LedgerError as exc:
@@ -159,7 +210,10 @@ def activity():
         page = max(1, int(request.args.get("page", "1")))
     except ValueError:
         page = 1
-    return jsonify(ledger.activity(g.user, page))
+    entry_type = request.args.get("type", "all")
+    if entry_type not in {"all", "buy", "sell", "deposit"}:
+        raise ApiError("type must be one of all, buy, sell, deposit.")
+    return jsonify(ledger.activity(g.user, page, entry_type=entry_type))
 
 
 CSV_FIELDS = [
@@ -187,34 +241,56 @@ def _cents(value: int | None) -> str:
 
 def _safe_cell(value: str) -> str:
     """Neutralize spreadsheet formula injection."""
-    return "'" + value if value[:1] in {"=", "+", "-", "@"} and not value[1:2].isdigit() else value
+    return "'" + value if value[:1] in {"=", "+", "-", "@"} else value
 
 
 @bp.get("/activity/export.csv")
 @login_required
 def activity_csv():
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(CSV_FIELDS)
-    for e in ledger.all_entries(g.user):
-        writer.writerow(
-            [
-                e.id,
-                e.created_at.isoformat(),
-                e.kind,
-                _safe_cell(e.ticker or ""),
-                micros_to_str(e.quantity_micros) if e.quantity_micros else "",
-                _cents(e.price_cents),
-                _cents(e.cash_delta_cents),
-                _cents(e.cash_after_cents),
-                _cents(e.realized_pnl_cents),
-                e.order_mode or "",
-                e.quote_source or "",
-                e.quote_as_of.isoformat() if e.quote_as_of else "",
-            ]
+    limited = enforce_rate_limit(
+        "export",
+        int(current_app.config["RATE_LIMIT_EXPORT_PER_USER"]),
+        int(current_app.config["RATE_LIMIT_EXPORT_PER_IP"]),
+    )
+    if limited is not None:
+        return limited
+    if ledger.entry_count(g.user) > int(current_app.config["EXPORT_MAX_ENTRIES"]):
+        return error(
+            "The activity export is too large; contact the operator for an export.",
+            413,
+            "export_too_large",
         )
+
+    def generate():
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(CSV_FIELDS)
+        yield buffer.getvalue()
+        buffer.seek(0)
+        buffer.truncate(0)
+        for e in ledger.iter_entries(g.user):
+            writer.writerow(
+                [
+                    e.id,
+                    e.created_at.isoformat(),
+                    e.kind,
+                    _safe_cell(e.ticker or ""),
+                    micros_to_str(e.quantity_micros) if e.quantity_micros else "",
+                    _cents(e.price_cents),
+                    _cents(e.cash_delta_cents),
+                    _cents(e.cash_after_cents),
+                    _cents(e.realized_pnl_cents),
+                    e.order_mode or "",
+                    e.quote_source or "",
+                    e.quote_as_of.isoformat() if e.quote_as_of else "",
+                ]
+            )
+            yield buffer.getvalue()
+            buffer.seek(0)
+            buffer.truncate(0)
+
     return Response(
-        buffer.getvalue(),
+        stream_with_context(generate()),
         mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename=bigbucks-activity.csv"},
     )

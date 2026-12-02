@@ -1,5 +1,5 @@
 import {useRef, useState, type FormEvent} from 'react';
-import {api, type OrderResponse, type Position, type Quote} from '../api';
+import {api, ApiError, type OrderResponse, type Position, type Quote} from '../api';
 import {
   buyNotionalCents,
   cents,
@@ -100,7 +100,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
       mode === 'shares'
         ? {ticker, side, mode, quantity: quantityFromMicros(quantityMicros)}
         : {ticker, side, mode, amount_cents: amountCents ?? 0};
-    const fingerprint = JSON.stringify(base);
+    const fingerprint = JSON.stringify({...base, p: quote.price_cents, at: quote.as_of});
     if (!submissionRef.current || submissionRef.current.fingerprint !== fingerprint) {
       submissionRef.current = {fingerprint, key: crypto.randomUUID()};
     }
@@ -108,7 +108,12 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
     setError('');
     setSuccess(null);
     try {
-      const response = await api.placeOrder({...base, idempotency_key: submissionRef.current.key});
+        const response = await api.placeOrder({
+        ...base,
+        idempotency_key: submissionRef.current.key,
+        reviewed_price_cents: quote.price_cents,
+        reviewed_as_of: quote.as_of,
+      });
       submissionRef.current = null;
       setSuccess(response);
       setReviewing(false);
@@ -116,7 +121,13 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
       setDollarsInput('');
       onFilled();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The order could not be placed.');
+      if (err instanceof ApiError && err.code === 'quote_changed') {
+        setError('The price changed while you were reviewing. Review the current quote before submitting again.');
+        setReviewing(false);
+        onFilled();
+      } else {
+        setError(err instanceof Error ? err.message : 'The order could not be placed.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -194,7 +205,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
           <div><dt>Resulting cash</dt><dd className={resultingCash < 0 ? 'loss' : ''}>{quantityMicros ? cents(resultingCash) : cents(cashCents)}</dd></div>
         </dl>
         <p className="quote-meta">
-          {quote.delayed ? 'Delayed' : 'Live'} quote · {quote.source} · {dateTime(quote.as_of)}
+          {quote.latency.replace('_', ' ')} quote · {quote.time_basis.replace('_', ' ')} · {quote.source} · {dateTime(quote.as_of)}
         </p>
         {validation && !reviewing && <p className="inline-warning" role="status">{validation}</p>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
@@ -211,7 +222,12 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               <div><dt>Action</dt><dd>{orderVerb} {quantityText} {ticker}</dd></div>
               <div><dt>Estimated value</dt><dd>{cents(estimatedCents)}</dd></div>
               <div><dt>Price time</dt><dd>{dateTime(quote.as_of)}</dd></div>
+              <div><dt>Quote reference</dt><dd>{cents(quote.price_cents)} · {quote.latency.replace('_', ' ')} · {quote.time_basis.replace('_', ' ')}</dd></div>
             </dl>
+            <p className="fine-print">
+              Paper execution model: if this reviewed quote remains authoritative, the paper order fills immediately
+              at this reference price and time. Real spread, liquidity, slippage, commissions, and taxes are not modeled.
+            </p>
             <div className="button-row">
               <Button type="button" variant="secondary" onClick={() => setReviewing(false)} disabled={submitting}>
                 Edit

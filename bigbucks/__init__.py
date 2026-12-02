@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from sqlalchemy.engine import make_url
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .config import DEV_ONLY_PROVIDERS, LICENSED_PROVIDERS, MAIL_BACKENDS, normalize_database_url
+from .config import DEV_ONLY_PROVIDERS, MAIL_BACKENDS, PRODUCTION_PROVIDERS, normalize_database_url
 
 csrf = CSRFProtect()
 log = logging.getLogger(__name__)
@@ -54,8 +55,31 @@ def _validate_config(app: Flask) -> None:
         ("MARKET_DATA_TIMEOUT_SECONDS", float(app.config["MARKET_DATA_TIMEOUT_SECONDS"])),
         ("QUOTE_TTL_SECONDS", int(app.config["QUOTE_TTL_SECONDS"])),
         ("BARS_TTL_SECONDS", int(app.config["BARS_TTL_SECONDS"])),
+        ("SEARCH_TTL_SECONDS", int(app.config["SEARCH_TTL_SECONDS"])),
+        ("ORDER_QUOTE_MAX_OPEN_AGE_SECONDS", int(app.config["ORDER_QUOTE_MAX_OPEN_AGE_SECONDS"])),
+        (
+            "ORDER_QUOTE_MAX_CLOSED_AGE_SECONDS",
+            int(app.config["ORDER_QUOTE_MAX_CLOSED_AGE_SECONDS"]),
+        ),
         ("PASSWORD_RESET_TTL_MINUTES", int(app.config["PASSWORD_RESET_TTL_MINUTES"])),
         ("SESSION_LIFETIME_DAYS", app.config["PERMANENT_SESSION_LIFETIME"].days),
+        ("RATE_LIMIT_REGISTRATION_PER_IP", int(app.config["RATE_LIMIT_REGISTRATION_PER_IP"])),
+        (
+            "RATE_LIMIT_REGISTRATION_WINDOW_SECONDS",
+            int(app.config["RATE_LIMIT_REGISTRATION_WINDOW_SECONDS"]),
+        ),
+        ("RATE_LIMIT_SEARCH_PER_USER", int(app.config["RATE_LIMIT_SEARCH_PER_USER"])),
+        ("RATE_LIMIT_SEARCH_PER_IP", int(app.config["RATE_LIMIT_SEARCH_PER_IP"])),
+        ("RATE_LIMIT_MARKET_PER_USER", int(app.config["RATE_LIMIT_MARKET_PER_USER"])),
+        ("RATE_LIMIT_MARKET_PER_IP", int(app.config["RATE_LIMIT_MARKET_PER_IP"])),
+        ("RATE_LIMIT_ORDER_PER_USER", int(app.config["RATE_LIMIT_ORDER_PER_USER"])),
+        ("RATE_LIMIT_ORDER_PER_IP", int(app.config["RATE_LIMIT_ORDER_PER_IP"])),
+        ("RATE_LIMIT_EXPORT_PER_USER", int(app.config["RATE_LIMIT_EXPORT_PER_USER"])),
+        ("RATE_LIMIT_EXPORT_PER_IP", int(app.config["RATE_LIMIT_EXPORT_PER_IP"])),
+        ("RATE_LIMIT_RESET_EMAIL_IP", int(app.config["RATE_LIMIT_RESET_EMAIL_IP"])),
+        ("RATE_LIMIT_RESET_EMAIL", int(app.config["RATE_LIMIT_RESET_EMAIL"])),
+        ("RATE_LIMIT_RESET_IP", int(app.config["RATE_LIMIT_RESET_IP"])),
+        ("EXPORT_MAX_ENTRIES", int(app.config["EXPORT_MAX_ENTRIES"])),
     )
     invalid_numeric = [name for name, value in numeric_settings if value <= 0]
     if invalid_numeric:
@@ -68,11 +92,11 @@ def _validate_config(app: Flask) -> None:
         raise ConfigurationError("TRUST_PROXY_HOPS cannot be negative.")
 
     provider = str(app.config.get("MARKET_DATA_PROVIDER") or "")
-    known = LICENSED_PROVIDERS | DEV_ONLY_PROVIDERS
+    known = PRODUCTION_PROVIDERS | DEV_ONLY_PROVIDERS
     if provider not in known:
         raise ConfigurationError(
             f"MARKET_DATA_PROVIDER must be one of {sorted(known)}; got {provider!r}. "
-            "Production requires a licensed provider: twelvedata or alphavantage."
+            "Production currently supports only twelvedata."
         )
     if app.config.get("MAIL_BACKEND") not in MAIL_BACKENDS:
         raise ConfigurationError(f"MAIL_BACKEND must be one of {sorted(MAIL_BACKENDS)}.")
@@ -81,6 +105,12 @@ def _validate_config(app: Flask) -> None:
     if provider == "alphavantage" and not app.config.get("ALPHA_VANTAGE_API_KEY"):
         raise ConfigurationError(
             "MARKET_DATA_PROVIDER=alphavantage requires ALPHA_VANTAGE_API_KEY."
+        )
+    if provider == "yahoo_dev" and not app.config.get("YAHOO_DEV_ACKNOWLEDGE_TERMS"):
+        raise ConfigurationError(
+            "MARKET_DATA_PROVIDER=yahoo_dev requires YAHOO_DEV_ACKNOWLEDGE_TERMS=1. "
+            "Yahoo prohibits automated access or collection for any purpose without express "
+            "prior permission; local/non-commercial use is not an exemption."
         )
     if not production:
         return
@@ -93,7 +123,7 @@ def _validate_config(app: Flask) -> None:
         problems.append("DATABASE_URL must use Postgres in production; SQLite is development-only")
     if provider in DEV_ONLY_PROVIDERS:
         problems.append(
-            f"MARKET_DATA_PROVIDER={provider} is development-only; configure a licensed provider"
+            f"MARKET_DATA_PROVIDER={provider} is not production-eligible; configure twelvedata"
         )
     if not app.config.get("SESSION_COOKIE_SECURE"):
         problems.append("SESSION_COOKIE_SECURE must be enabled")
@@ -268,6 +298,10 @@ def _register_headers(app: Flask) -> None:
         )
         if request.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif request.path.startswith("/static/app/assets/") and re.search(
+            r"[-_][A-Za-z0-9_-]{8,}\.(js|css|woff2?|png|svg|webp|avif)$", request.path
+        ):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         if app.config.get("SESSION_COOKIE_SECURE"):
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"

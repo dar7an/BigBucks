@@ -17,6 +17,7 @@ def test_register_creates_deposit_and_session(client):
 
 
 def test_register_validation(client):
+    client.application.config["RATE_LIMIT_REGISTRATION_PER_IP"] = 100
     assert register(client, email="bad").status_code == 400
     assert register(client, password="short").status_code == 400
     assert register(client, cash=5).status_code == 400
@@ -90,6 +91,8 @@ def test_password_reset_flow(app, client, user, monkeypatch):
     unknown = client.post("/api/v2/auth/password-reset", json={"email": "nobody@example.com"})
     assert unknown.status_code == 202
     assert len(sent) == 1
+    assert "/reset-password#token=" in sent[0]
+    assert "/reset-password?token=" not in sent[0]
     token = sent[0].split("token=")[1].split()[0]
     confirm = client.post(
         "/api/v2/auth/password-reset/confirm", json={"token": token, "password": "brand-new-pass"}

@@ -101,7 +101,7 @@ def test_yahoo_dev_quote():
     )
     q = p.quote("AAPL")
     assert q.price_cents == 19050 and q.source == "yahoo_dev"
-    assert not p.licensed
+    assert not p.production_eligible
 
 
 def test_twelvedata_requests_unadjusted_daily_bars():

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from flask import g, jsonify, session
+from flask import current_app, g, jsonify, session
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -9,7 +9,7 @@ from ..db import get_session
 from ..models import Position, User
 from ..money import micros_to_str
 from ..validation import normalize_email, password_error, valid_email
-from . import ApiError, bp, error, int_field, json_body, login_required
+from . import ApiError, bp, enforce_rate_limit, error, int_field, json_body, login_required
 from .auth_routes import clean_display_name, user_json, validate_starting_cash
 
 
@@ -80,7 +80,20 @@ def reset_portfolio():
 @bp.get("/account/export")
 @login_required
 def export_account():
+    limited = enforce_rate_limit(
+        "export",
+        int(current_app.config["RATE_LIMIT_EXPORT_PER_USER"]),
+        int(current_app.config["RATE_LIMIT_EXPORT_PER_IP"]),
+    )
+    if limited is not None:
+        return limited
     user = g.user
+    if ledger.entry_count(user, epoch_only=False) > int(current_app.config["EXPORT_MAX_ENTRIES"]):
+        return error(
+            "The account export is too large; contact the operator for an export.",
+            413,
+            "export_too_large",
+        )
     positions = get_session().scalars(select(Position).where(Position.user_id == user.id))
     payload = {
         "user": user_json(user),
@@ -97,7 +110,7 @@ def export_account():
         ],
         "ledger": [
             {**ledger.entry_json(e), "epoch": e.epoch}
-            for e in ledger.all_entries(user, epoch_only=False)
+            for e in ledger.iter_entries(user, epoch_only=False)
         ],
     }
     response = jsonify(payload)

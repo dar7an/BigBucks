@@ -39,8 +39,8 @@ def build_provider(app: Flask) -> MarketDataProvider:
         from .yahoo import YahooDevProvider
 
         app.logger.warning(
-            "Using the yahoo_dev market-data adapter: undocumented endpoints, development and "
-            "evaluation only. Production refuses this adapter."
+            "Using yahoo_dev after operator acknowledgement. Yahoo prohibits automated access "
+            "or collection for any purpose without express prior permission."
         )
         return YahooDevProvider(timeout=timeout)
     if name == "fixture":
@@ -52,7 +52,7 @@ def build_provider(app: Flask) -> MarketDataProvider:
 
 def init_app(app: Flask) -> None:
     provider = app.config.get("MARKET_DATA_PROVIDER_INSTANCE") or build_provider(app)
-    if app.config["APP_ENV"] == "production" and not provider.licensed:
+    if app.config["APP_ENV"] == "production" and not provider.production_eligible:
         raise RuntimeError(f"Market data provider {provider.name!r} is not allowed in production.")
     app.extensions["market_provider"] = provider
 

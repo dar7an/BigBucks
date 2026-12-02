@@ -1,7 +1,7 @@
-import {render, screen} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, test, vi} from 'vitest';
-import type {Position, Quote} from '../../api';
+import {api, ApiError, type Position, type Quote} from '../../api';
 import {OrderTicket} from '../OrderTicket';
 
 function makeQuote(overrides: Partial<Quote> = {}): Quote {
@@ -18,6 +18,8 @@ function makeQuote(overrides: Partial<Quote> = {}): Quote {
     fetched_at: '2026-01-02T15:00:01Z',
     delayed: false,
     stale: false,
+    latency: 'unknown',
+    time_basis: 'provider_timestamp',
     ...overrides,
   };
 }
@@ -98,5 +100,37 @@ describe('OrderTicket estimation', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This quote is stale. Order entry is unavailable until fresh market data returns.');
     expect(screen.getByLabelText('Shares')).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Review order'})).toBeDisabled();
+  });
+
+  test('discloses the exact paper execution model before submission', async () => {
+    const user = userEvent.setup();
+    renderTicket({cashCents: 100_000});
+    await user.type(screen.getByLabelText('Shares'), '1');
+    await user.click(screen.getByRole('button', {name: 'Review order'}));
+    expect(screen.getByText(/Paper execution model:/)).toHaveTextContent(
+      'fills immediately at this reference price and time',
+    );
+    expect(screen.getByText(/Paper execution model:/)).toHaveTextContent(
+      'spread, liquidity, slippage, commissions, and taxes are not modeled',
+    );
+  });
+
+  test('submits the reviewed quote identity and shows quote_changed review state', async () => {
+    const user = userEvent.setup();
+    const onFilled = vi.fn();
+    renderTicket({onFilled, cashCents: 100_000});
+    await user.type(screen.getByLabelText('Shares'), '1');
+    await user.click(screen.getByRole('button', {name: 'Review order'}));
+    const spy = vi.spyOn(api, 'placeOrder').mockRejectedValueOnce(
+      new ApiError('changed', 409, 'quote_changed'),
+    );
+    await user.click(screen.getByRole('button', {name: /Submit buy/i}));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(expect.objectContaining({
+      reviewed_price_cents: 33_333,
+      reviewed_as_of: '2026-01-02T15:00:00Z',
+    })));
+    expect(await screen.findByText(/Review the current quote before submitting again/)).toBeInTheDocument();
+    expect(onFilled).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

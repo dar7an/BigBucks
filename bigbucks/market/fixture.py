@@ -32,7 +32,7 @@ def _walk(ticker: str, start: date, end: date) -> list[ProviderBar]:
 
 class FixtureProvider(MarketDataProvider):
     name = "fixture"
-    licensed = False
+    production_eligible = False
 
     def _check(self, ticker: str) -> None:
         if not valid_ticker(ticker):
@@ -51,6 +51,8 @@ class FixtureProvider(MarketDataProvider):
             market_state="closed",
             as_of=datetime(last.date.year, last.date.month, last.date.day, 21, tzinfo=UTC),
             source=self.name,
+            latency="synthetic",
+            time_basis="synthetic",
             name=f"{ticker} (synthetic)",
             exchange="FIXTURE",
             instrument_type="EQUITY",

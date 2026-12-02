@@ -77,7 +77,7 @@ export function MarketDetailPage() {
                 <h1>{market.instrument.name || market.instrument.ticker}</h1>
               </div>
               <p className="quote-meta">
-                {market.quote.delayed ? 'Delayed' : 'Live'} · {market.quote.source} · {dateTime(market.quote.as_of)}
+                {market.quote.latency.replace('_', ' ')} · {market.quote.time_basis.replace('_', ' ')} · {market.quote.source} · {dateTime(market.quote.as_of)}
               </p>
             </div>
             <div className="quote-price-block">

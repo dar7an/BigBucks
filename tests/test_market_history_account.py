@@ -98,3 +98,36 @@ def test_change_email_and_profile(client, user):
     assert r.json["user"]["email"] == "new@example.com"
     r = client.patch("/api/v2/account", json={"display_name": "Ada L"})
     assert r.json["user"]["display_name"] == "Ada L"
+
+
+def test_search_cache_and_rate_limit(client, user, provider, monkeypatch):
+    calls = 0
+    original = provider.search
+
+    def counted(query):
+        nonlocal calls
+        calls += 1
+        return original(query)
+
+    monkeypatch.setattr(provider, "search", counted)
+    assert client.get("/api/v2/search?q=aa").status_code == 200
+    assert client.get("/api/v2/search?q=aa").status_code == 200
+    assert calls == 1
+
+    client.application.config["RATE_LIMIT_SEARCH_PER_USER"] = 1
+    limited = client.get("/api/v2/search?q=sp")
+    assert limited.status_code == 429
+    assert limited.json["code"] == "rate_limited"
+
+
+def test_activity_filter_is_server_side(client, user):
+    order(client, quantity="0.1")
+    filtered = client.get("/api/v2/activity?type=deposit").json
+    assert filtered["total"] == 1
+    assert [entry["kind"] for entry in filtered["entries"]] == ["deposit"]
+
+
+def test_export_bound(client, user):
+    client.application.config["EXPORT_MAX_ENTRIES"] = 0
+    assert client.get("/api/v2/activity/export.csv").status_code == 413
+    assert client.get("/api/v2/account/export").status_code == 413

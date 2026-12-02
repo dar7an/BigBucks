@@ -31,6 +31,7 @@ class FakeProvider(MarketDataProvider):
         self.previous = {"AAPL": 148_00, "SPY": 398_00, "BRK.B": 330_00}
         self.fail = False
         self.quote_calls = 0
+        self.as_of = datetime.now(UTC) - timedelta(minutes=15)
         self.bars: dict[str, list[ProviderBar]] = {}
 
     def quote(self, ticker: str) -> ProviderQuote:
@@ -45,8 +46,10 @@ class FakeProvider(MarketDataProvider):
             previous_close_cents=self.previous.get(ticker),
             currency="USD",
             market_state="open",
-            as_of=datetime.now(UTC) - timedelta(minutes=15),
+            as_of=self.as_of,
             source=self.name,
+            latency="unknown",
+            time_basis="provider_timestamp",
             name=f"{ticker} Inc.",
             exchange="NASDAQ",
             instrument_type="EQUITY",
@@ -152,4 +155,10 @@ def order(client, ticker="AAPL", side="buy", mode="shares", key=None, **fields):
         "idempotency_key": key or uuid.uuid4().hex,
     }
     body.update(fields)
+    if "reviewed_price_cents" not in body or "reviewed_as_of" not in body:
+        provider = client.application.config.get("MARKET_DATA_PROVIDER_INSTANCE")
+        price = getattr(provider, "prices", {}).get(ticker.upper(), 1)
+        as_of = getattr(provider, "as_of", datetime.now(UTC))
+        body.setdefault("reviewed_price_cents", price)
+        body.setdefault("reviewed_as_of", as_of.isoformat())
     return client.post("/api/v2/orders", json=body)

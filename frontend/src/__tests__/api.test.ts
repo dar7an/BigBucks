@@ -72,6 +72,8 @@ describe('api client', () => {
       mode: 'shares' as const,
       quantity: '1.5',
       idempotency_key: 'test-key-1',
+      reviewed_price_cents: 33333,
+      reviewed_as_of: '2026-01-02T15:00:00Z',
     };
 
     await api.login(credentials);
@@ -128,6 +130,8 @@ describe('api client', () => {
       mode: 'dollars' as const,
       amount_cents: 1000,
       idempotency_key: 'test-key-2',
+      reviewed_price_cents: 33333,
+      reviewed_as_of: '2026-01-02T15:00:00Z',
     };
 
     await api.placeOrder(order);
@@ -149,7 +153,7 @@ describe('api client', () => {
       .mockResolvedValueOnce(jsonResponse({error: 'Your session expired. Refresh and try again.', code: 'csrf_failed'}, 403));
 
     const error = await api
-      .placeOrder({ticker: 'ABC', side: 'buy', mode: 'shares', quantity: '1', idempotency_key: 'test-key-3'})
+      .placeOrder({ticker: 'ABC', side: 'buy', mode: 'shares', quantity: '1', idempotency_key: 'test-key-3', reviewed_price_cents: 33333, reviewed_as_of: '2026-01-02T15:00:00Z'})
       .catch((err: unknown) => err);
 
     expect(fetchMock).toHaveBeenCalledTimes(3);

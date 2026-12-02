@@ -53,6 +53,11 @@ class IdempotencyConflict(LedgerError):
     status = 409
 
 
+class CorporateActionFrozen(LedgerError):
+    code = "corporate_action_frozen"
+    status = 409
+
+
 @dataclass(frozen=True)
 class OrderRequest:
     ticker: str
@@ -61,9 +66,15 @@ class OrderRequest:
     quantity_micros: int | None
     amount_cents: int | None
     idempotency_key: str
+    reviewed_price_cents: int = 0
+    reviewed_as_of: datetime | None = None
 
     def matches(self, entry: LedgerEntry) -> bool:
         if entry.ticker != self.ticker or entry.kind != self.side or entry.order_mode != self.mode:
+            return False
+        if self.reviewed_price_cents and entry.price_cents != self.reviewed_price_cents:
+            return False
+        if self.reviewed_as_of is not None and entry.quote_as_of != self.reviewed_as_of:
             return False
         if self.mode == "shares":
             return entry.quantity_micros == self.quantity_micros
@@ -149,6 +160,11 @@ def _fill(session: Session, user: User, order: OrderRequest, quote: Quote) -> Le
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+    if position is not None and corporate_action_affected(position):
+        raise CorporateActionFrozen(
+            "A possible stock split or reverse split was detected for this position. "
+            "Trading is frozen because corporate-action adjustments are not modeled."
+        )
     if order.mode == "shares":
         assert order.quantity_micros is not None
         qty = order.quantity_micros
@@ -245,11 +261,13 @@ def instrument_names(tickers: set[str]) -> dict[str, str | None]:
     return {t: n for t, n in rows}
 
 
-def activity(user: User, page: int, page_size: int = 50) -> dict[str, Any]:
+def activity(user: User, page: int, page_size: int = 50, entry_type: str = "all") -> dict[str, Any]:
     session = get_session()
     base = select(LedgerEntry).where(
         LedgerEntry.user_id == user.id, LedgerEntry.epoch == user.portfolio_epoch
     )
+    if entry_type != "all":
+        base = base.where(LedgerEntry.kind == entry_type)
     total = session.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = list(
         session.scalars(
@@ -268,10 +286,29 @@ def activity(user: User, page: int, page_size: int = 50) -> dict[str, Any]:
 
 
 def all_entries(user: User, epoch_only: bool = True) -> list[LedgerEntry]:
+    return list(iter_entries(user, epoch_only))
+
+
+def iter_entries(user: User, epoch_only: bool = True):
     stmt = select(LedgerEntry).where(LedgerEntry.user_id == user.id)
     if epoch_only:
         stmt = stmt.where(LedgerEntry.epoch == user.portfolio_epoch)
-    return list(get_session().scalars(stmt.order_by(LedgerEntry.id)))
+    yield from get_session().scalars(
+        stmt.order_by(LedgerEntry.id).execution_options(yield_per=1000)
+    )
+
+
+def entry_count(user: User, epoch_only: bool = True) -> int:
+    stmt = select(func.count()).select_from(LedgerEntry).where(LedgerEntry.user_id == user.id)
+    if epoch_only:
+        stmt = stmt.where(LedgerEntry.epoch == user.portfolio_epoch)
+    return get_session().scalar(stmt) or 0
+
+
+def corporate_action_affected(position: Position) -> bool:
+    instrument = get_session().get(Instrument, position.ticker)
+    event_date = instrument.corporate_action_event_date if instrument else None
+    return event_date is not None and position.opened_at.date() <= event_date
 
 
 def positions(user_id: int) -> list[Position]:
@@ -307,6 +344,9 @@ def position_json(user: User, position: Position, quote: Quote | None) -> dict[s
     qty = position.quantity_micros
     cost = position.cost_cents
     names = instrument_names({position.ticker})
+    frozen = corporate_action_affected(position)
+    if frozen:
+        quote = None
     if quote is None:
         value, day_pnl, unrealized = cost, 0, None
     else:
@@ -338,6 +378,7 @@ def position_json(user: User, position: Position, quote: Quote | None) -> dict[s
         "price_as_of": quote.as_of.isoformat() if quote else None,
         "price_source": quote.source if quote else None,
         "stale": quote.stale if quote else True,
+        "corporate_action_frozen": frozen,
     }
 
 

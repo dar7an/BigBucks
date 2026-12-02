@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     Date,
@@ -176,6 +177,9 @@ class Instrument(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     bars_refreshed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     bars_source: Mapped[str | None] = mapped_column(String(32))
+    corporate_action_event_date: Mapped[date | None] = mapped_column(Date)
+    corporate_action_flagged_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    corporate_action_reason: Mapped[str | None] = mapped_column(String(200))
 
 
 class PriceBar(Base):
@@ -209,6 +213,19 @@ class QuoteCache(Base):
     market_state: Mapped[str] = mapped_column(String(16))
     source: Mapped[str] = mapped_column(String(32))
     as_of: Mapped[datetime] = mapped_column(UTCDateTime)
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    latency: Mapped[str] = mapped_column(String(16), default="unknown")
+    time_basis: Mapped[str] = mapped_column(String(32), default="unknown")
+
+
+class SearchCache(Base):
+    """Short-lived provider search cache shared by all workers."""
+
+    __tablename__ = "search_cache"
+
+    query: Mapped[str] = mapped_column(String(100), primary_key=True)
+    results_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    source: Mapped[str] = mapped_column(String(32))
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 

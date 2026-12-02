@@ -131,7 +131,8 @@ export function ResetPasswordPage() {
   const {user, passwordResetAvailable} = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const token = params.get('token') || '';
+  const fragmentToken = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token') || '';
+  const token = fragmentToken || params.get('token') || '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');

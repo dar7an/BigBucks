@@ -1,6 +1,8 @@
 """Alpha Vantage adapter (https://www.alphavantage.co/documentation/).
 
-Production display rights require an appropriate Alpha Vantage commercial/premium plan.
+Development-only in BigBucks. GLOBAL_QUOTE does not prove currency, instrument type,
+or an exact intraday timestamp, so this adapter is not production-eligible and its
+quotes are represented only as end-of-day/session-close data.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ def _cents(value: Any) -> int | None:
 
 class AlphaVantageProvider(HttpProvider):
     name = "alphavantage"
-    licensed = True
+    production_eligible = False
 
     def __init__(self, api_key: str, timeout: float = 6.0, session: requests.Session | None = None):
         super().__init__(timeout, session)
@@ -68,20 +70,17 @@ class AlphaVantageProvider(HttpProvider):
             day = None
         if price is None or day is None:
             raise ProviderUnavailable(f"No current price for {ticker}.")
-        now_ny = datetime.now(NEW_YORK)
-        as_of = (
-            datetime.now(UTC)
-            if day == now_ny.date()
-            else datetime.combine(day, time(16, 0), NEW_YORK)
-        )
+        as_of = datetime.combine(day, time(16, 0), NEW_YORK)
         return ProviderQuote(
             ticker=str(data.get("01. symbol") or ticker).upper(),
             price_cents=price,
             previous_close_cents=_cents(data.get("08. previous close")),
-            currency="USD",
+            currency=None,
             market_state="unknown",
             as_of=as_of,
             source=self.name,
+            latency="end_of_day",
+            time_basis="session_close",
         )
 
     @guard_provider_response

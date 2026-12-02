@@ -1,7 +1,8 @@
-"""Yahoo Finance chart/search adapter — DEVELOPMENT AND EVALUATION ONLY.
+"""Yahoo Finance chart/search adapter — explicit-permission development use only.
 
-These endpoints are undocumented and Yahoo's terms prohibit automated or commercial
-redistribution. The app refuses to start in production with this adapter.
+Yahoo prohibits automated access or collection for any purpose without express prior
+permission. Local/non-commercial use is not an exemption. The app refuses to start in
+production with this adapter and requires YAHOO_DEV_ACKNOWLEDGE_TERMS=1 elsewhere.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ def _market_state(meta: dict[str, Any], now: float) -> str:
 
 class YahooDevProvider(HttpProvider):
     name = "yahoo_dev"
-    licensed = False
+    production_eligible = False
 
     def _chart(self, ticker: str, params: dict[str, Any]) -> dict[str, Any]:
         payload = self.get_json(CHART_URL.format(ticker=ticker), params=params)
@@ -78,10 +79,12 @@ class YahooDevProvider(HttpProvider):
             previous_close_cents=_cents(
                 meta.get("chartPreviousClose") or meta.get("previousClose")
             ),
-            currency=str(meta.get("currency") or "USD"),
+            currency=str(meta.get("currency")) if meta.get("currency") else None,
             market_state=_market_state(meta, time.time()),
             as_of=datetime.fromtimestamp(market_time, UTC),
             source=self.name,
+            latency="unknown",
+            time_basis="provider_timestamp",
             name=meta.get("longName") or meta.get("shortName"),
             exchange=meta.get("fullExchangeName") or meta.get("exchangeName"),
             instrument_type=meta.get("instrumentType"),

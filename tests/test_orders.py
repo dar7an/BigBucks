@@ -108,3 +108,45 @@ def test_ledger_is_append_only(app, client, user):
 
     with app.app_context(), get_engine().connect() as conn, pytest.raises(DBAPIError):
         conn.execute(text("UPDATE ledger_entries SET cash_delta_cents = 1"))
+
+
+def test_changed_quote_rejected_with_409(client, user, provider):
+    detail = client.get("/api/v2/markets/AAPL").json
+    reviewed = detail["quote"]
+    provider.prices["AAPL"] = 151_00
+    client.application.config["QUOTE_TTL_SECONDS"] = 0
+    r = order(
+        client,
+        quantity="1",
+        reviewed_price_cents=reviewed["price_cents"],
+        reviewed_as_of=reviewed["as_of"],
+    )
+    assert r.status_code == 409
+    assert r.json["code"] == "quote_changed"
+    assert client.get("/api/v2/portfolio").json["positions"] == []
+
+
+def test_order_rate_limit_returns_json_429(client, user):
+    client.application.config["RATE_LIMIT_ORDER_PER_USER"] = 2
+    order(client, quantity="0.1")
+    order(client, quantity="0.1")
+    r = order(client, quantity="0.1")
+    assert r.status_code == 429
+    assert r.json["code"] == "rate_limited"
+    assert "Retry-After" in r.headers
+
+
+def test_unsupported_instrument_rejected(client, user, provider, monkeypatch):
+    from dataclasses import replace
+
+    original = provider.quote
+
+    def mutual_fund_quote(ticker):
+        return replace(original(ticker), instrument_type="MUTUALFUND")
+
+    monkeypatch.setattr(provider, "quote", mutual_fund_quote)
+    client.application.config["QUOTE_TTL_SECONDS"] = 0
+    r = order(client, quantity="1")
+    assert r.status_code == 422
+    assert r.json["code"] == "unsupported_instrument"
+    assert client.get("/api/v2/portfolio").json["positions"] == []

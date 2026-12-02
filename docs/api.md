@@ -175,7 +175,8 @@ Default range is `1y`. Returns:
     "source": "twelvedata",
     "as_of": "2026-01-02T20:59:00+00:00",
     "fetched_at": "2026-01-02T20:59:05+00:00",
-    "delayed": true,
+    "latency": "unknown",
+    "time_basis": "provider_timestamp",
     "stale": false
   },
   "series": {
@@ -205,7 +206,9 @@ symbols return 404 `unknown_symbol`; malformed tickers return 400
   "side": "buy",
   "mode": "shares",
   "quantity": "1.5",
-  "idempotency_key": "client-generated-key"
+  "idempotency_key": "client-generated-key",
+  "reviewed_price_cents": 15000,
+  "reviewed_as_of": "2026-01-02T20:59:00+00:00"
 }
 ```
 
@@ -217,7 +220,9 @@ or, for dollar orders:
   "side": "buy",
   "mode": "dollars",
   "amount_cents": 10000,
-  "idempotency_key": "client-generated-key"
+  "idempotency_key": "client-generated-key",
+  "reviewed_price_cents": 15000,
+  "reviewed_as_of": "2026-01-02T20:59:00+00:00"
 }
 ```
 
@@ -230,6 +235,10 @@ Rules:
   the largest micro-share quantity whose exact value does not exceed the amount.
 - `idempotency_key` is 8–64 characters matching `[A-Za-z0-9_.:-]` and is unique
   per user.
+- `reviewed_price_cents` and `reviewed_as_of` must be copied unchanged from the
+  quote shown in the review step. If the fresh authoritative quote differs,
+  the order is not filled and the response is 409 `quote_changed` with the
+  current quote.
 - Reusing a key with the same order body returns the original fill with 200 and
   `replayed: true`, without fetching another quote. Reusing it with a different
   body returns 409 `idempotency_conflict`.
@@ -257,14 +266,19 @@ Success returns 201 for a new fill or 200 for a replay:
     "created_at": "2026-01-02T20:59:05+00:00"
   },
   "replayed": false,
-  "fill_policy": "Filled at the delayed reference price shown, as of its timestamp."
+  "fill_policy": "Immediate paper fill at the reviewed reference price and time when that quote remains authoritative; spread, liquidity, slippage, commissions, and taxes are not modeled."
 }
 ```
 
-Orders require a quote fetched within `QUOTE_TTL_SECONDS`; if unavailable they
-return 503 `market_data_unavailable` and do not fill. Other failures include
-400 `invalid_quantity`, `invalid_amount`, or `invalid_order`; 404
-`unknown_symbol`; and 422 `insufficient_cash` or `insufficient_shares`.
+Orders require a quote fetched within `QUOTE_TTL_SECONDS` and within the
+configured maximum venue-time age (`ORDER_QUOTE_MAX_OPEN_AGE_SECONDS` while the
+market may be open or unknown, or `ORDER_QUOTE_MAX_CLOSED_AGE_SECONDS` for
+session-close/end-of-day/synthetic data). If unavailable they return 503
+`market_data_unavailable` and do not fill. Other failures include 400
+`invalid_quantity`, `invalid_amount`, `invalid_order`, or
+`invalid_reviewed_quote`; 404 `unknown_symbol`; 409 `quote_changed`; 422
+`unsupported_instrument`, `insufficient_cash`, or `insufficient_shares`; and
+429 `rate_limited` with `Retry-After`.
 
 ## Activity and account
 
@@ -272,7 +286,7 @@ These routes require a signed-in user.
 
 | Method | Path | Body/query | Success response |
 |---|---|---|---|
-| GET | `/activity?page=N` | invalid or missing page becomes 1 | 200 `{entries, page, page_size: 50, total, has_next, has_previous}` |
+| GET | `/activity?page=N&type=all|buy|sell|deposit` | invalid or missing page becomes 1; type is server-side filtered | 200 `{entries, page, page_size: 50, total, has_next, has_previous}` |
 | GET | `/activity/export.csv` | — | CSV attachment of current-epoch ledger rows |
 | PATCH | `/account` | `{display_name}` | 200 `{user}` |
 | POST | `/account/email` | `{current_password, email}` | 200 `{user}` |
@@ -311,3 +325,16 @@ API responses are `Cache-Control: no-store`. `/api/*`, `/static/*`, `/healthz`,
 and `/readyz` are never served the SPA shell. Other GET paths return
 `bigbucks/static/app/index.html` when it exists, or a plain-text 503 explaining
 that the web client has not been built.
+
+## Hardened market-data/order semantics
+
+- The supported trading universe is USD-listed equities and ETFs only. Instruments with missing, non-USD, index, crypto, FX, mutual-fund, or other unsupported type metadata are rejected; cash and ledger amounts remain integer US cents.
+- Quotes expose `latency`, `time_basis`, venue/provider `as_of`, and server `fetched_at`. `latency` is `unknown` unless the provider response/proven entitlement establishes more; fixture data is `synthetic`; Alpha Vantage is end-of-day/session-close development data.
+- Order submission requires `reviewed_price_cents` and `reviewed_as_of` copied unchanged from the reviewed quote. If the fresh authoritative quote differs, the API returns 409 with `code: quote_changed` and does not fill. Exact idempotency-key replays still return the original fill.
+- Paper execution is immediate at the reviewed reference price/time. Real spread, liquidity, slippage, commissions, and taxes are not modeled.
+- Registration, search, market-detail reads, orders, password reset, and exports use database-backed fixed-window rate limits with JSON 429 and `Retry-After`. These reduce simple abuse and vendor cost; they do not stop distributed abuse or determined account creation. Public deployments still need edge/WAF controls, email verification, and operator monitoring.
+- Search results are cached in the database for `SEARCH_TTL_SECONDS` (default 300) so all workers share vendor-cost protection.
+- Exports are limited to `EXPORT_MAX_ENTRIES` (default 10,000), rate limited, and CSV output is streamed. Larger exports require an operator-assisted offline export.
+- Password reset links put the token in the URL fragment (`/reset-password#token=...`), which browsers do not send in the HTTP request. Reset mail delivery is explicitly best-effort: the request is accepted before background delivery, SMTP failure does not create a durable retry, and operators must monitor mail logs. Query strings are omitted from the production access log format.
+- Corporate actions are not fully adjusted. A conservative split/reverse-split-like discontinuity detector flags instruments from raw daily bars; positions opened on or before the detected event are frozen and hidden from current valuation rather than silently misvalued. This can miss corporate actions or produce false positives, and it does not calculate cash-in-lieu, fractional-share rounding, mergers, dividends, or symbol changes.
+- Hashed files under `/static/app/assets/` are served with `Cache-Control: public, max-age=31536000, immutable`; `index.html` remains `no-cache` and APIs `no-store`.

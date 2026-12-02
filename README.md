@@ -5,9 +5,11 @@ Practice investing with real market data before risking real money.
 BigBucks is a paper-trading web app: create an account with virtual starting
 cash, search real tickers, buy and sell whole or fractional shares (or a dollar
 amount), and track your portfolio against SPY. It is not a brokerage and gives
-no investment advice. Orders fill instantly at a **delayed reference price**
-shown with its timestamp; there are no commissions, spreads, taxes, or
-corporate-action adjustments.
+no investment advice. Orders fill immediately at the reviewed reference price
+and quote time only if that quote remains authoritative; real spreads,
+liquidity, slippage, commissions, and taxes are not modeled. Split-like price
+discontinuities freeze affected positions because corporate actions are not
+fully modeled.
 
 ## Quick start (local development)
 
@@ -23,11 +25,14 @@ flask --app bigbucks run --debug
 Open <http://127.0.0.1:5000> and create an account. There are no demo users.
 Development uses SQLite in `instance/` and applies migrations automatically.
 
-Market data in development defaults to `yahoo_dev`, which calls undocumented
-Yahoo Finance endpoints. It exists **only for local evaluation**: Yahoo's terms
-do not permit automated or commercial redistribution, and production refuses
-it. Use `MARKET_DATA_PROVIDER=fixture` for fully offline synthetic prices
-(labelled `fixture` everywhere), or configure a licensed provider.
+Market data in development defaults to `fixture`, fully offline synthetic
+prices labelled `fixture` everywhere. `yahoo_dev` is available only when the
+operator explicitly sets `YAHOO_DEV_ACKNOWLEDGE_TERMS=1`: Yahoo prohibits
+automated access or collection for any purpose without express prior
+permission, and local/non-commercial use is not an exemption. Production
+supports only `twelvedata` because its quote responses carry provider
+timestamps; the API still reports latency as `unknown` unless the operator's
+entitlement proves otherwise.
 
 ## Documentation
 

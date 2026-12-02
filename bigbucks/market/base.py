@@ -45,10 +45,12 @@ class ProviderQuote:
     ticker: str
     price_cents: int
     previous_close_cents: int | None
-    currency: str
+    currency: str | None
     market_state: str  # open | pre | post | closed | unknown
     as_of: datetime
     source: str
+    latency: str = "unknown"  # real_time | delayed | end_of_day | synthetic | unknown
+    time_basis: str = "unknown"  # provider_timestamp | session_close | synthetic | unknown
     name: str | None = None
     exchange: str | None = None
     instrument_type: str | None = None
@@ -92,7 +94,7 @@ class MarketDataProvider(ABC):
 
     name: str = "provider"
     #: Whether this adapter may be used in production (subject to the operator's plan terms).
-    licensed: bool = False
+    production_eligible: bool = False
 
     @abstractmethod
     def quote(self, ticker: str) -> ProviderQuote: ...
