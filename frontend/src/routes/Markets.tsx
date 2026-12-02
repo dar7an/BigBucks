@@ -31,7 +31,7 @@ export function MarketsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="MARKETS" title="Search markets" meta="Real symbols and delayed quotes" />
+      <PageHeader eyebrow="MARKETS" title="Search markets" meta="Search supported US equities and ETFs." />
       <section className="panel search-panel" aria-labelledby="market-search-label">
         <Combobox
           query={query}
@@ -85,7 +85,7 @@ export function MarketsPage() {
         </div>
         {loading && <LoadingBlock lines={3} />}
         {!loading && search.error && <ErrorBlock error={search.error} />}
-        {!loading && !search.error && !attempted && <EmptyBlock>Type a ticker or company name to search real market symbols.</EmptyBlock>}
+        {!loading && !search.error && !attempted && <EmptyBlock>Type a ticker or company name to search supported symbols.</EmptyBlock>}
         {!loading && !search.error && attempted && results.length === 0 && <EmptyBlock>No symbols match “{debouncedQuery}”.</EmptyBlock>}
         {!loading && !search.error && results.length > 0 && (
           <TableScroll label="Market search results table">
