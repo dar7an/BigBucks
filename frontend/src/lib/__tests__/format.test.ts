@@ -11,6 +11,7 @@ import {
   quantityFromMicros,
   sellNotionalCents,
   signedCents,
+  signedPercent,
 } from '../format';
 
 describe('cents', () => {
@@ -40,6 +41,18 @@ describe('signedCents', () => {
     expect(signedCents(null)).toBe('—');
     expect(signedCents(undefined)).toBe('—');
     expect(signedCents(Number.NaN)).toBe('—');
+  });
+});
+
+describe('signedPercent', () => {
+  test('preserves the sign of the underlying value even when it rounds to zero', () => {
+    expect(signedPercent(-0.001)).toBe('−0.00%');
+    expect(signedPercent(0.001)).toBe('+0.00%');
+  });
+
+  test('omits a sign only at exact zero', () => {
+    expect(signedPercent(0)).toBe('0.00%');
+    expect(signedPercent(null)).toBe('—');
   });
 });
 

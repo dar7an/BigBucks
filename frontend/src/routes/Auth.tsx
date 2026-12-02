@@ -1,11 +1,13 @@
 import {useState, type FormEvent, type ReactNode} from 'react';
 import {Link, Navigate, useLocation, useNavigate, useSearchParams} from 'react-router';
 import {useAuth} from '../auth';
-import {api} from '../api';
+import {ApiError, api} from '../api';
 import {Button} from '../components/Button';
 import {FormMessage, PasswordField, TextField} from '../components/Fields';
 import {Segmented} from '../components/Segmented';
 import {cents} from '../lib/format';
+import {focusNamedField} from '../lib/focus';
+import {emailPattern, emailValidationMessages, passwordValidationMessages} from '../lib/validation';
 
 const startingCashOptions = [
   {value: '1000000', label: '$10K'},
@@ -15,7 +17,7 @@ const startingCashOptions = [
 
 function AuthFrame({heading, children, footer}: {heading: string; children: ReactNode; footer: ReactNode}) {
   return (
-    <main className="auth-shell">
+    <main className="auth-shell" tabIndex={-1}>
       <div className="auth-column">
         <Link to="/signin" className="wordmark auth-wordmark">BIGBUCKS</Link>
         <h1>{heading}</h1>
@@ -25,10 +27,6 @@ function AuthFrame({heading, children, footer}: {heading: string; children: Reac
       </div>
     </main>
   );
-}
-
-function validEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 export function SignInPage() {
@@ -45,14 +43,6 @@ export function SignInPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (!validEmail(email)) {
-      setError('Enter an email address like name@example.com.');
-      return;
-    }
-    if (!password) {
-      setError('Enter your password.');
-      return;
-    }
     setBusy(true);
     try {
       await signIn(email.trim(), password);
@@ -68,9 +58,9 @@ export function SignInPage() {
       heading="Sign in"
       footer={<span>New to BigBucks? <Link to="/signup">Create an account</Link></span>}
     >
-      <form className="auth-form" onSubmit={submit} noValidate>
-        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onValueChange={setEmail} required disabled={busy} />
-        <PasswordField label="Password" name="password" autoComplete="current-password" value={password} onValueChange={setPassword} required disabled={busy} />
+      <form className="auth-form" onSubmit={submit}>
+        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onValueChange={setEmail} required disabled={busy} pattern={emailPattern} validationMessages={emailValidationMessages} />
+        <PasswordField label="Password" name="password" autoComplete="current-password" value={password} onValueChange={setPassword} required disabled={busy} validationMessages={passwordValidationMessages} />
         {error && <FormMessage kind="error">{error}</FormMessage>}
         <Button type="submit" className="full-width" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
       </form>
@@ -86,6 +76,8 @@ export function SignUpPage() {
   const [password, setPassword] = useState('');
   const [startingCash, setStartingCash] = useState('10000000');
   const [error, setError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (user) return <Navigate to="/" replace />;
@@ -93,19 +85,22 @@ export function SignUpPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (!validEmail(email)) {
-      setError('Enter an email address like name@example.com.');
-      return;
-    }
-    if (password.length < 10) {
-      setError('Use a password with at least 10 characters.');
-      return;
-    }
+    setEmailError('');
+    setPasswordError('');
     setBusy(true);
     try {
       await signUp(email.trim(), password, displayName, Number(startingCash));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the account.');
+      const message = err instanceof Error ? err.message : 'Could not create the account.';
+      if (err instanceof ApiError && err.code === 'email_taken') {
+        setEmailError(message);
+        focusNamedField('email');
+      } else if (message.toLowerCase().includes('password')) {
+        setPasswordError(message);
+        focusNamedField('new-password');
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -116,10 +111,10 @@ export function SignUpPage() {
       heading="Create your account"
       footer={<span>Already have an account? <Link to="/signin">Sign in</Link></span>}
     >
-      <form className="auth-form" onSubmit={submit} noValidate>
+      <form className="auth-form" onSubmit={submit}>
         <TextField label="Display name" name="display-name" autoComplete="name" value={displayName} onValueChange={setDisplayName} disabled={busy} description="Optional." />
-        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onValueChange={setEmail} required disabled={busy} />
-        <PasswordField label="Password" name="new-password" autoComplete="new-password" value={password} onValueChange={setPassword} required disabled={busy} description="At least 10 characters." />
+        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onValueChange={value => { setEmail(value); setEmailError(''); }} required disabled={busy} pattern={emailPattern} validationMessages={emailValidationMessages} error={emailError} />
+        <PasswordField label="Password" name="new-password" autoComplete="new-password" value={password} onValueChange={value => { setPassword(value); setPasswordError(''); }} required disabled={busy} minLength={10} validationMessages={passwordValidationMessages} error={passwordError} description="At least 10 characters." />
         <div className="choice-field">
           <span className="control-label">Starting cash</span>
           <Segmented label="Starting cash" value={startingCash} onValueChange={setStartingCash} options={startingCashOptions} disabled={busy} />
@@ -149,10 +144,6 @@ export function ResetPasswordPage() {
     event.preventDefault();
     setError('');
     setMessage('');
-    if (!validEmail(email)) {
-      setError('Enter an email address like name@example.com.');
-      return;
-    }
     setBusy(true);
     try {
       await api.requestPasswordReset(email.trim());
@@ -168,10 +159,6 @@ export function ResetPasswordPage() {
     event.preventDefault();
     setError('');
     setMessage('');
-    if (password.length < 10) {
-      setError('Use a password with at least 10 characters.');
-      return;
-    }
     setBusy(true);
     try {
       await api.confirmPasswordReset(token, password);
@@ -194,11 +181,11 @@ export function ResetPasswordPage() {
 
   return (
     <AuthFrame heading={token ? 'Choose a new password' : 'Reset password'} footer={<Link to="/signin">Back to sign in</Link>}>
-      <form className="auth-form" onSubmit={token ? confirmReset : requestReset} noValidate>
+      <form className="auth-form" onSubmit={token ? confirmReset : requestReset}>
         {token ? (
-          <PasswordField label="New password" name="new-password" autoComplete="new-password" value={password} onValueChange={setPassword} required disabled={busy} description="At least 10 characters." />
+          <PasswordField label="New password" name="new-password" autoComplete="new-password" value={password} onValueChange={setPassword} required disabled={busy} minLength={10} validationMessages={passwordValidationMessages} description="At least 10 characters." />
         ) : (
-          <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onValueChange={setEmail} required disabled={busy} />
+          <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onValueChange={setEmail} required disabled={busy} pattern={emailPattern} validationMessages={emailValidationMessages} />
         )}
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {message && <FormMessage kind="success">{message}</FormMessage>}

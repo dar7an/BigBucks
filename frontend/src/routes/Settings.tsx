@@ -8,13 +8,15 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@ui-sdk/react/alert-dialog';
-import {api} from '../api';
+import {ApiError, api} from '../api';
 import {useAuth} from '../auth';
 import {usePortfolio} from '../portfolio';
 import {Button} from '../components/Button';
 import {FormMessage, PasswordField, TextField} from '../components/Fields';
 import {PageHeader} from '../components/States';
+import {focusNamedField} from '../lib/focus';
 import {cents, formatDollarsInput, parseDollarsToCents} from '../lib/format';
+import {emailPattern, emailValidationMessages, passwordValidationMessages} from '../lib/validation';
 
 const MIN_STARTING_CASH_CENTS = 100_000;
 const MAX_STARTING_CASH_CENTS = 1_000_000_000;
@@ -30,20 +32,25 @@ export function SettingsPage() {
   const [emailPassword, setEmailPassword] = useState('');
   const [newEmail, setNewEmail] = useState(user?.email || '');
   const [emailState, setEmailState] = useState<{kind: 'error' | 'success'; text: string} | null>(null);
+  const [emailErrors, setEmailErrors] = useState<{email?: string; password?: string}>({});
   const [emailBusy, setEmailBusy] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passwordState, setPasswordState] = useState<{kind: 'error' | 'success'; text: string} | null>(null);
+  const [passwordErrors, setPasswordErrors] = useState<{current?: string; next?: string}>({});
   const [passwordBusy, setPasswordBusy] = useState(false);
 
   const [resetOpen, setResetOpen] = useState(false);
   const [resetCashInput, setResetCashInput] = useState(user ? formatDollarsInput(user.starting_cash_cents) : '100000.00');
   const [resetState, setResetState] = useState<{kind: 'error' | 'success'; text: string} | null>(null);
+  const [resetCashError, setResetCashError] = useState('');
+  const [resetDialogError, setResetDialogError] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [deletePasswordError, setDeletePasswordError] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -68,13 +75,23 @@ export function SettingsPage() {
     event.preventDefault();
     setEmailBusy(true);
     setEmailState(null);
+    setEmailErrors({});
     try {
       const result = await api.changeEmail(emailPassword, newEmail.trim());
       setUser(result.user);
       setEmailPassword('');
       setEmailState({kind: 'success', text: 'Email updated.'});
     } catch (error) {
-      setEmailState({kind: 'error', text: error instanceof Error ? error.message : 'Email could not be updated.'});
+      const message = error instanceof Error ? error.message : 'Email could not be updated.';
+      if (error instanceof ApiError && error.code === 'invalid_password') {
+        setEmailErrors({password: message});
+        focusNamedField('email-current-password');
+      } else if (error instanceof ApiError && (error.code === 'email_taken' || message.toLowerCase().includes('email'))) {
+        setEmailErrors({email: message});
+        focusNamedField('new-email');
+      } else {
+        setEmailState({kind: 'error', text: message});
+      }
     } finally {
       setEmailBusy(false);
     }
@@ -82,19 +99,25 @@ export function SettingsPage() {
 
   async function savePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (newPassword.length < 10) {
-      setPasswordState({kind: 'error', text: 'Use a new password with at least 10 characters.'});
-      return;
-    }
     setPasswordBusy(true);
     setPasswordState(null);
+    setPasswordErrors({});
     try {
       await api.changePassword(currentPassword, newPassword);
       setCurrentPassword('');
       setNewPassword('');
       setPasswordState({kind: 'success', text: 'Password updated. Other sessions were signed out.'});
     } catch (error) {
-      setPasswordState({kind: 'error', text: error instanceof Error ? error.message : 'Password could not be updated.'});
+      const message = error instanceof Error ? error.message : 'Password could not be updated.';
+      if (error instanceof ApiError && error.code === 'invalid_password') {
+        setPasswordErrors({current: message});
+        focusNamedField('current-password');
+      } else if (message.toLowerCase().includes('password')) {
+        setPasswordErrors({next: message});
+        focusNamedField('new-password');
+      } else {
+        setPasswordState({kind: 'error', text: message});
+      }
     } finally {
       setPasswordBusy(false);
     }
@@ -103,18 +126,23 @@ export function SettingsPage() {
   async function resetPortfolio() {
     const startingCash = parseDollarsToCents(resetCashInput);
     if (!startingCash || startingCash < MIN_STARTING_CASH_CENTS || startingCash > MAX_STARTING_CASH_CENTS) {
-      setResetState({kind: 'error', text: 'Starting cash must be between $1,000.00 and $10,000,000.00.'});
+      const message = 'Starting cash must be between $1,000.00 and $10,000,000.00.';
+      setResetCashError(message);
+      focusNamedField('reset-starting-cash');
       return;
     }
     setResetBusy(true);
+    setResetCashError('');
+    setResetDialogError('');
     setResetState(null);
     try {
       const result = await api.resetPortfolio(startingCash);
       setUser(result.user);
       portfolioQuery.reload();
+      setResetOpen(false);
       setResetState({kind: 'success', text: `Portfolio reset with ${cents(startingCash)}.`});
     } catch (error) {
-      setResetState({kind: 'error', text: error instanceof Error ? error.message : 'Portfolio could not be reset.'});
+      setResetDialogError(error instanceof Error ? error.message : 'Portfolio could not be reset.');
     } finally {
       setResetBusy(false);
     }
@@ -122,16 +150,25 @@ export function SettingsPage() {
 
   async function deleteAccount() {
     if (!deletePassword) {
-      setDeleteError('Enter your current password to delete the account.');
+      const message = 'Enter your current password to delete the account.';
+      setDeletePasswordError(message);
+      focusNamedField('delete-current-password');
       return;
     }
     setDeleteBusy(true);
+    setDeletePasswordError('');
     setDeleteError('');
     try {
       await api.deleteAccount(deletePassword);
       clearUser();
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Account could not be deleted.');
+      const message = error instanceof Error ? error.message : 'Account could not be deleted.';
+      if (error instanceof ApiError && error.code === 'invalid_password') {
+        setDeletePasswordError(message);
+        focusNamedField('delete-current-password');
+      } else {
+        setDeleteError(message);
+      }
     } finally {
       setDeleteBusy(false);
     }
@@ -143,7 +180,7 @@ export function SettingsPage() {
       <div className="settings-column">
         <section className="settings-section" aria-labelledby="profile-settings">
           <h2 id="profile-settings">Profile</h2>
-          <form className="settings-form" onSubmit={saveProfile} noValidate>
+          <form className="settings-form" onSubmit={saveProfile}>
             <TextField label="Display name" name="display-name" autoComplete="name" value={displayName} onValueChange={setDisplayName} disabled={profileBusy} />
             {profileState && <FormMessage kind={profileState.kind}>{profileState.text}</FormMessage>}
             <Button type="submit" disabled={profileBusy}>{profileBusy ? 'Saving…' : 'Save profile'}</Button>
@@ -152,9 +189,38 @@ export function SettingsPage() {
 
         <section className="settings-section" aria-labelledby="email-settings">
           <h2 id="email-settings">Email</h2>
-          <form className="settings-form" onSubmit={saveEmail} noValidate>
-            <TextField label="New email" name="new-email" type="email" inputMode="email" autoComplete="email" value={newEmail} onValueChange={setNewEmail} required disabled={emailBusy} />
-            <PasswordField label="Current password" name="email-current-password" autoComplete="current-password" value={emailPassword} onValueChange={setEmailPassword} required disabled={emailBusy} />
+          <form className="settings-form" onSubmit={saveEmail}>
+            <TextField
+              label="New email"
+              name="new-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={newEmail}
+              onValueChange={value => {
+                setNewEmail(value);
+                setEmailErrors(errors => ({...errors, email: undefined}));
+              }}
+              required
+              disabled={emailBusy}
+              pattern={emailPattern}
+              validationMessages={emailValidationMessages}
+              error={emailErrors.email}
+            />
+            <PasswordField
+              label="Current password"
+              name="email-current-password"
+              autoComplete="current-password"
+              value={emailPassword}
+              onValueChange={value => {
+                setEmailPassword(value);
+                setEmailErrors(errors => ({...errors, password: undefined}));
+              }}
+              required
+              disabled={emailBusy}
+              validationMessages={passwordValidationMessages}
+              error={emailErrors.password}
+            />
             {emailState && <FormMessage kind={emailState.kind}>{emailState.text}</FormMessage>}
             <Button type="submit" disabled={emailBusy}>{emailBusy ? 'Updating…' : 'Update email'}</Button>
           </form>
@@ -162,9 +228,37 @@ export function SettingsPage() {
 
         <section className="settings-section" aria-labelledby="security-settings">
           <h2 id="security-settings">Security</h2>
-          <form className="settings-form" onSubmit={savePassword} noValidate>
-            <PasswordField label="Current password" name="current-password" autoComplete="current-password" value={currentPassword} onValueChange={setCurrentPassword} required disabled={passwordBusy} />
-            <PasswordField label="New password" name="new-password" autoComplete="new-password" value={newPassword} onValueChange={setNewPassword} required disabled={passwordBusy} description="At least 10 characters." />
+          <form className="settings-form" onSubmit={savePassword}>
+            <PasswordField
+              label="Current password"
+              name="current-password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onValueChange={value => {
+                setCurrentPassword(value);
+                setPasswordErrors(errors => ({...errors, current: undefined}));
+              }}
+              required
+              disabled={passwordBusy}
+              validationMessages={passwordValidationMessages}
+              error={passwordErrors.current}
+            />
+            <PasswordField
+              label="New password"
+              name="new-password"
+              autoComplete="new-password"
+              value={newPassword}
+              onValueChange={value => {
+                setNewPassword(value);
+                setPasswordErrors(errors => ({...errors, next: undefined}));
+              }}
+              required
+              disabled={passwordBusy}
+              minLength={10}
+              validationMessages={passwordValidationMessages}
+              error={passwordErrors.next}
+              description="At least 10 characters."
+            />
             {passwordState && <FormMessage kind={passwordState.kind}>{passwordState.text}</FormMessage>}
             <Button type="submit" disabled={passwordBusy}>{passwordBusy ? 'Updating…' : 'Change password'}</Button>
           </form>
@@ -177,8 +271,16 @@ export function SettingsPage() {
           <AlertDialog
             open={resetOpen}
             onOpenChange={(open, details) => {
+              if (!open && details.returnValue === 'confirm') {
+                details.cancel();
+                void resetPortfolio();
+                return;
+              }
               setResetOpen(open);
-              if (!open && details.returnValue === 'confirm') void resetPortfolio();
+              if (!open) {
+                setResetCashError('');
+                setResetDialogError('');
+              }
             }}
           >
             <AlertDialogTrigger className="button button-secondary">Reset portfolio</AlertDialogTrigger>
@@ -188,10 +290,26 @@ export function SettingsPage() {
               <AlertDialogDescription>
                 Current positions and cash are replaced by one new starting cash deposit.
               </AlertDialogDescription>
-              <TextField label="Starting cash" name="reset-starting-cash" inputMode="decimal" value={resetCashInput} onValueChange={setResetCashInput} required description="Between $1,000.00 and $10,000,000.00." />
+              <TextField
+                label="Starting cash"
+                name="reset-starting-cash"
+                inputMode="decimal"
+                value={resetCashInput}
+                onValueChange={value => {
+                  setResetCashInput(value);
+                  setResetCashError('');
+                }}
+                required
+                error={resetCashError}
+                validationMessages={{valueMissing: 'Enter starting cash.'}}
+                description="Between $1,000.00 and $10,000,000.00."
+              />
+              {resetDialogError && <FormMessage kind="error">{resetDialogError}</FormMessage>}
               <div className="button-row dialog-actions">
                 <AlertDialogClose className="button button-secondary">Cancel</AlertDialogClose>
-                <AlertDialogClose className="button button-primary" value="confirm">Reset portfolio</AlertDialogClose>
+                <AlertDialogClose className="button button-primary" value="confirm" disabled={resetBusy}>
+                  {resetBusy ? 'Resetting…' : 'Reset portfolio'}
+                </AlertDialogClose>
               </div>
             </AlertDialogContent>
           </AlertDialog>
@@ -207,12 +325,19 @@ export function SettingsPage() {
         <section className="settings-section danger-section" aria-labelledby="delete-settings">
           <h2 id="delete-settings">Delete account</h2>
           <p className="settings-copy">Deleting your account permanently removes your profile, positions, ledger, and sessions.</p>
-          {deleteError && <FormMessage kind="error">{deleteError}</FormMessage>}
           <AlertDialog
             open={deleteOpen}
             onOpenChange={(open, details) => {
+              if (!open && details.returnValue === 'confirm') {
+                details.cancel();
+                void deleteAccount();
+                return;
+              }
               setDeleteOpen(open);
-              if (!open && details.returnValue === 'confirm') void deleteAccount();
+              if (!open) {
+                setDeletePasswordError('');
+                setDeleteError('');
+              }
             }}
           >
             <AlertDialogTrigger className="button button-danger">Delete account</AlertDialogTrigger>
@@ -220,10 +345,25 @@ export function SettingsPage() {
             <AlertDialogContent>
               <AlertDialogTitle>Delete your account?</AlertDialogTitle>
               <AlertDialogDescription>This cannot be undone. Export your data first if you need a copy.</AlertDialogDescription>
-              <PasswordField label="Current password" name="delete-current-password" autoComplete="current-password" value={deletePassword} onValueChange={setDeletePassword} required />
+              <PasswordField
+                label="Current password"
+                name="delete-current-password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onValueChange={value => {
+                  setDeletePassword(value);
+                  setDeletePasswordError('');
+                }}
+                required
+                validationMessages={passwordValidationMessages}
+                error={deletePasswordError}
+              />
+              {deleteError && <FormMessage kind="error">{deleteError}</FormMessage>}
               <div className="button-row dialog-actions">
                 <AlertDialogClose className="button button-secondary">Cancel</AlertDialogClose>
-                <AlertDialogClose className="button button-danger" value="confirm">Delete forever</AlertDialogClose>
+                <AlertDialogClose className="button button-danger" value="confirm" disabled={deleteBusy}>
+                  {deleteBusy ? 'Deleting…' : 'Delete forever'}
+                </AlertDialogClose>
               </div>
             </AlertDialogContent>
           </AlertDialog>

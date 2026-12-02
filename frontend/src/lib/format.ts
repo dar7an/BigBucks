@@ -23,7 +23,8 @@ export function percent(value: number | null | undefined): string {
 
 export function signedPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}%`;
+  if (value === 0) return '0.00%';
+  return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}%`;
 }
 
 export function quantity(value: string | null | undefined): string {

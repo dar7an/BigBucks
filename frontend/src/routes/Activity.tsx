@@ -3,6 +3,7 @@ import {Link, useSearchParams} from 'react-router';
 import {api, type OrderEntry} from '../api';
 import {Button} from '../components/Button';
 import {Segmented} from '../components/Segmented';
+import {TableScroll} from '../components/TableScroll';
 import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader} from '../components/States';
 import {cents, dateTime, quantity, signedCents, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
@@ -62,7 +63,7 @@ export function ActivityPage() {
             {entries.length === 0 ? (
               <EmptyBlock>No ledger entries match this view.</EmptyBlock>
             ) : (
-              <div className="table-scroll">
+              <TableScroll label="Activity ledger table">
                 <table>
                   <thead>
                     <tr>
@@ -93,7 +94,7 @@ export function ActivityPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             )}
             <div className="pagination-row">
               <span className="section-subtitle">Page {activityQuery.data.page} · {activityQuery.data.total} total entries</span>

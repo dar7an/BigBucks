@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Link, useParams} from 'react-router';
 import {api} from '../api';
 import {usePortfolio} from '../portfolio';
@@ -19,6 +19,27 @@ export function MarketDetailPage() {
   const loader = useCallback(() => api.market(ticker, range), [ticker, range]);
   const marketQuery = useApiData(loader);
   const market = marketQuery.data;
+  const marketRailRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const rail = marketRailRef.current;
+    if (!rail || !market) return;
+    const observer = new MutationObserver(mutations => {
+      const insertedStep = mutations.some(mutation =>
+        Array.from(mutation.addedNodes).some(node =>
+          node instanceof HTMLElement && Boolean(node.matches('.review-box, .form-message-success') || node.querySelector('.review-box, .form-message-success')),
+        ),
+      );
+      if (!insertedStep) return;
+      const target = rail.querySelector('.review-box h3, .form-message-success');
+      if (target instanceof HTMLElement) {
+        target.tabIndex = -1;
+        target.focus();
+      }
+    });
+    observer.observe(rail, {childList: true, subtree: true});
+    return () => observer.disconnect();
+  }, [market]);
 
   const chartPoints = useMemo(
     () => market?.series.points.map(point => ({date: point.date, values: [point.close_cents]})) ?? [],
@@ -102,7 +123,7 @@ export function MarketDetailPage() {
               </section>
             </div>
 
-            <aside className="market-rail">
+            <aside className="market-rail" ref={marketRailRef}>
               <section className="panel position-summary" aria-labelledby="your-position-title">
                 <h2 id="your-position-title">Your position</h2>
                 {market.position ? (

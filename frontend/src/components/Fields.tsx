@@ -3,6 +3,8 @@ import {Input} from '@ui-sdk/react/input';
 import {PasswordInput, PasswordInputControl, PasswordInputToggle} from '@ui-sdk/react/password-input';
 import type {ReactNode} from 'react';
 
+type ValidationMessages = Partial<Record<'valueMissing' | 'typeMismatch' | 'patternMismatch' | 'tooShort', string>>;
+
 type TextFieldProps = {
   label: string;
   name: string;
@@ -16,6 +18,9 @@ type TextFieldProps = {
   disabled?: boolean;
   error?: string;
   description?: ReactNode;
+  minLength?: number;
+  pattern?: string;
+  validationMessages?: ValidationMessages;
 };
 
 export function TextField({
@@ -31,6 +36,9 @@ export function TextField({
   disabled,
   error,
   description,
+  minLength,
+  pattern,
+  validationMessages,
 }: TextFieldProps) {
   return (
     <Field name={name} invalid={error ? true : undefined} disabled={disabled}>
@@ -43,9 +51,20 @@ export function TextField({
         autoComplete={autoComplete}
         inputMode={inputMode}
         required={required}
+        minLength={minLength}
+        pattern={pattern}
       />
       {description && <FieldDescription>{description}</FieldDescription>}
-      {error && <FieldError match>{error}</FieldError>}
+      {error ? (
+        <FieldError match>{error}</FieldError>
+      ) : (
+        <>
+          <FieldError match="valueMissing">{validationMessages?.valueMissing ?? `Enter ${label.toLowerCase()}.`}</FieldError>
+          <FieldError match="typeMismatch">{validationMessages?.typeMismatch ?? `Enter a valid ${label.toLowerCase()}.`}</FieldError>
+          <FieldError match="patternMismatch">{validationMessages?.patternMismatch ?? validationMessages?.typeMismatch ?? `Enter a valid ${label.toLowerCase()}.`}</FieldError>
+          <FieldError match="tooShort">{validationMessages?.tooShort ?? `Use a longer ${label.toLowerCase()}.`}</FieldError>
+        </>
+      )}
     </Field>
   );
 }
@@ -65,18 +84,31 @@ export function PasswordField({
   disabled,
   error,
   description,
+  minLength,
+  validationMessages,
 }: PasswordFieldProps) {
   return (
     <Field name={name} invalid={error ? true : undefined} disabled={disabled}>
       <FieldLabel>{label}</FieldLabel>
       <PasswordInput value={value} onValueChange={onValueChange} autoComplete={autoComplete} required={required}>
-        <PasswordInputControl placeholder={placeholder} />
-        <PasswordInputToggle aria-label="Show password">
-          {state => (state.visible ? 'Hide' : 'Show')}
+        <PasswordInputControl placeholder={placeholder} minLength={minLength} />
+        <PasswordInputToggle>
+          {state => (
+            <>
+              {state.visible ? 'Hide' : 'Show'}{' '}<span className="sr-only">password</span>
+            </>
+          )}
         </PasswordInputToggle>
       </PasswordInput>
       {description && <FieldDescription>{description}</FieldDescription>}
-      {error && <FieldError match>{error}</FieldError>}
+      {error ? (
+        <FieldError match>{error}</FieldError>
+      ) : (
+        <>
+          <FieldError match="valueMissing">{validationMessages?.valueMissing ?? `Enter ${label.toLowerCase()}.`}</FieldError>
+          <FieldError match="tooShort">{validationMessages?.tooShort ?? `Use a longer ${label.toLowerCase()}.`}</FieldError>
+        </>
+      )}
     </Field>
   );
 }

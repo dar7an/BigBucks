@@ -11,12 +11,14 @@ import {
   ComboboxStatus,
 } from '@ui-sdk/react/combobox';
 import {api} from '../api';
+import {TableScroll} from '../components/TableScroll';
 import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader} from '../components/States';
 import {useApiData, useDebouncedValue} from '../lib/use-api-data';
 
 export function MarketsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
   const loader = useCallback(
     () => (debouncedQuery ? api.search(debouncedQuery) : Promise.resolve({query: '', results: []})),
@@ -34,6 +36,8 @@ export function MarketsPage() {
         <Combobox
           query={query}
           onQueryChange={next => setQuery(next)}
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
           filter={false}
           status={loading ? 'loading' : search.error ? 'error' : 'idle'}
           autoHighlight="always"
@@ -45,6 +49,7 @@ export function MarketsPage() {
           <ComboboxLabel id="market-search-label">Ticker or company</ComboboxLabel>
           <ComboboxInput placeholder="Search markets" autoComplete="off" spellCheck={false} />
           <ComboboxContent>
+            <button type="button" className="sheet-close-button" onPointerDown={event => event.preventDefault()} onClick={() => setSearchOpen(false)}>Close search</button>
             <ComboboxStatus className="sr-only">
               {state =>
                 state.status === 'error'
@@ -83,7 +88,7 @@ export function MarketsPage() {
         {!loading && !search.error && !attempted && <EmptyBlock>Type a ticker or company name to search real market symbols.</EmptyBlock>}
         {!loading && !search.error && attempted && results.length === 0 && <EmptyBlock>No symbols match “{debouncedQuery}”.</EmptyBlock>}
         {!loading && !search.error && results.length > 0 && (
-          <div className="table-scroll">
+          <TableScroll label="Market search results table">
             <table>
               <thead>
                 <tr>
@@ -106,7 +111,7 @@ export function MarketsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
     </>

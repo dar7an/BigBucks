@@ -4,6 +4,7 @@ import {api} from '../api';
 import {usePortfolio} from '../portfolio';
 import {LineChart} from '../components/LineChart';
 import {Segmented} from '../components/Segmented';
+import {TableScroll} from '../components/TableScroll';
 import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader, StaleNote} from '../components/States';
 import {cents, dateTime, percent, quantity, signedCents, signedPercent, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
@@ -139,7 +140,7 @@ export function OverviewPage() {
                 No holdings. All cash is uninvested.
               </EmptyBlock>
             ) : (
-              <div className="table-scroll">
+              <TableScroll label="Positions table">
                 <table>
                   <thead>
                     <tr>
@@ -170,7 +171,7 @@ export function OverviewPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             )}
           </section>
         </>

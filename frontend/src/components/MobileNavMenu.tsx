@@ -38,6 +38,10 @@ export default function MobileNavMenu({items, onSignOut}: MobileNavMenuProps) {
         <MenuItem value="signout" onSelect={() => onSignOut()}>
           Sign out
         </MenuItem>
+        <MenuSeparator />
+        <MenuItem value="close-menu" className="menu-close-item">
+          Close menu
+        </MenuItem>
       </MenuContent>
     </Menu>
   );

@@ -75,7 +75,7 @@ export function AppLayout() {
         </div>
       </header>
       {logoutError && <p className="nav-error" role="alert">{logoutError}</p>}
-      <main className="page-shell">
+      <main className="page-shell" tabIndex={-1}>
         <Outlet />
       </main>
     </div>

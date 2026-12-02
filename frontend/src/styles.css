@@ -8,7 +8,7 @@
   --ink: #020202;
   --secondary: #3d3a39;
   --tertiary: #5c5855;
-  --placeholder: #8a8380;
+  --placeholder: #736d69;
   --line: #b8b3b0;
   --control: #a49d9a;
   --soft: #d6d3d2;
@@ -19,7 +19,7 @@
   --gain: #1a7f4b;
   --loss: #c2412d;
   --warn: #a16207;
-  --control-strong: var(--placeholder);
+  --control-strong: #8a8380;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --sans: 'Geist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -429,6 +429,38 @@ a.button {
   border-radius: 0;
 }
 
+.menu-close-item {
+  color: var(--tertiary);
+}
+
+.sheet-close-button {
+  display: none;
+}
+
+[data-slot='combobox-content'][data-presentation='sheet'] .sheet-close-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--soft);
+  background: transparent;
+  color: var(--secondary);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.page-shell:focus,
+.auth-shell:focus {
+  outline: none;
+}
+
 .nav-error {
   margin: 0;
   padding: 6px 20px;
@@ -643,6 +675,32 @@ a.button {
   stroke-width: 1.5;
 }
 
+.chart-readout {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-top: 6px;
+  gap: 14px;
+  color: var(--secondary);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-readout span:first-child {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.chart-readout-hint {
+  color: var(--tertiary);
+}
+
+.line-chart:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .chart-note {
   padding-top: 6px;
   color: var(--tertiary);
@@ -686,7 +744,19 @@ a.button {
   color: var(--tertiary);
   font-family: var(--mono);
   font-size: 11px;
-  place-items: center;
+  padding: 18px;
+  place-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.chart-empty p {
+  margin: 0;
+}
+
+.chart-empty-detail {
+  margin-top: 0;
+  color: var(--secondary);
 }
 
 .insight-panel {
@@ -773,7 +843,25 @@ a.button {
 
 .table-scroll {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border-top: 1px solid var(--soft);
+  scrollbar-color: var(--control) transparent;
+  scrollbar-width: thin;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.table-scroll-hint {
+  display: none;
+  margin: 0;
+  color: var(--tertiary);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 table {
@@ -1011,7 +1099,18 @@ tr:last-child td {
 [data-slot='combobox-input']:focus,
 [data-slot='password-input']:focus-within {
   border-color: var(--accent);
-  outline: none;
+}
+
+[data-slot='input']:focus-visible,
+[data-slot='combobox-input']:focus-visible,
+[data-slot='password-input']:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[data-slot='field'][data-invalid] [data-slot='input'],
+[data-slot='field'][data-invalid] [data-slot='password-input'] {
+  border-color: var(--loss);
 }
 
 [data-slot='input']::placeholder,
@@ -1561,6 +1660,16 @@ dd {
     flex-direction: column;
     padding: 10px 0;
   }
+
+  .table-scroll-hint {
+    display: block;
+    padding: 7px 10px;
+    border-top: 1px solid var(--soft);
+  }
+
+  .table-scroll {
+    border-top: 0;
+  }
 }
 
 @media (max-width: 520px) {
@@ -1588,6 +1697,41 @@ dd {
   [data-slot='password-input-control'] {
     font-size: 16px;
   }
+
+  [data-slot='input'],
+  [data-slot='combobox-input'],
+  [data-slot='password-input'] {
+    min-height: 40px;
+  }
+
+  [data-slot='password-input-control'] {
+    min-height: 38px;
+  }
+
+  [data-slot='password-input-toggle'] {
+    min-width: 44px;
+  }
+
+  .button,
+  button.button,
+  a.button {
+    min-height: 40px;
+  }
+
+  .menu-button {
+    min-width: 44px;
+    min-height: 40px;
+  }
+
+  [data-slot='segmented-control'] {
+    min-height: 40px;
+  }
+
+  [data-slot='segmented-control-item'] {
+    min-height: 34px;
+    padding-inline: 12px;
+    font-size: 11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1597,5 +1741,7 @@ dd {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     transition-property: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

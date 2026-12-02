@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, type KeyboardEvent} from 'react';
 import {cents, shortDate} from '../lib/format';
 
 export type LineChartPoint = {date: string; values: (number | null)[]};
@@ -23,10 +23,16 @@ function axisCents(value: number): string {
   }).format(dollars);
 }
 
+function pointValuesText(point: LineChartPoint, seriesNames: string[], valueFormatter: (value: number | null) => string) {
+  return seriesNames.map((name, index) => `${name} ${valueFormatter(point.values[index] ?? null)}`).join('; ');
+}
+
 export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], valueFormatter = cents}: LineChartProps) {
   const frameRef = useRef<HTMLElement | null>(null);
+  const instructionsId = useId();
   const [frameWidth, setFrameWidth] = useState(720);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   useEffect(() => {
     const element = frameRef.current;
@@ -56,7 +62,7 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
 
   const model = useMemo(() => {
     const values = points.flatMap(point => point.values.filter((value): value is number => value !== null));
-    if (!points.length || !values.length) return null;
+    if (points.length < 2 || !values.length) return null;
     let min = Math.min(...values);
     let max = Math.max(...values);
     if (min === max) {
@@ -68,11 +74,9 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
       min -= pad;
       max += pad;
     }
-    const x = (index: number) =>
-      margin.left + (points.length === 1 ? innerWidth / 2 : (index / (points.length - 1)) * innerWidth);
+    const x = (index: number) => margin.left + (index / (points.length - 1)) * innerWidth;
     const y = (value: number) => margin.top + (1 - (value - min) / (max - min)) * innerHeight;
     const paths = seriesNames.map((_, seriesIndex) => {
-      if (points.length === 1) return '';
       let path = '';
       let open = false;
       points.forEach((point, index) => {
@@ -95,9 +99,15 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
   }, [compact, innerHeight, innerWidth, margin.left, margin.top, points, seriesNames]);
 
   if (!model) {
+    const availablePoint = points.find(point => point.values.some(value => value !== null));
     return (
       <div className="chart-empty" role="status">
-        No chart data is available.
+        <p>{availablePoint ? 'Insufficient data to draw a meaningful chart.' : 'No chart data is available.'}</p>
+        {availablePoint && (
+          <p className="chart-empty-detail">
+            Only {shortDate(availablePoint.date)} is available: {pointValuesText(availablePoint, seriesNames, valueFormatter)}.
+          </p>
+        )}
       </div>
     );
   }
@@ -105,19 +115,50 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
   const seriesOrder = seriesNames
     .map((_, index) => index)
     .sort((a, b) => Number(!dashedSeries.includes(a)) - Number(!dashedSeries.includes(b)));
-  const hoverPoint = hoverIndex === null ? null : points[hoverIndex];
+  const clampIndex = (index: number) => Math.max(0, Math.min(points.length - 1, index));
+  const selectionIndex = clampIndex(selectedIndex ?? points.length - 1);
+  const activeIndex = hoverIndex ?? (selectedIndex === null ? null : selectionIndex);
+  const activePoint = activeIndex === null ? null : points[activeIndex];
+  const selectionPoint = points[selectionIndex];
   const middleIndex = Math.floor((points.length - 1) / 2);
   const labelIndexes = [...new Set(compact ? [0, points.length - 1] : [0, middleIndex, points.length - 1])].filter(
     index => index >= 0,
   );
-  const hoverTextX = hoverIndex === null ? margin.left : Math.min(width - 172, Math.max(margin.left + 4, model.x(hoverIndex) + 8));
 
-  function updateHover(clientX: number, currentTarget: SVGSVGElement) {
+  function indexAt(clientX: number, currentTarget: SVGSVGElement) {
     const rect = currentTarget.getBoundingClientRect();
     const ratio = (clientX - rect.left) / rect.width;
     const xPixels = ratio * width;
     const raw = ((xPixels - margin.left) / innerWidth) * (points.length - 1);
-    setHoverIndex(Math.max(0, Math.min(points.length - 1, Math.round(raw))));
+    return clampIndex(Math.round(raw));
+  }
+
+  function selectIndex(index: number) {
+    setHoverIndex(null);
+    setSelectedIndex(clampIndex(index));
+  }
+
+  function onKeyDown(event: KeyboardEvent<SVGSVGElement>) {
+    const pageStep = Math.max(1, Math.round(points.length / 10));
+    const moves: Record<string, number> = {
+      ArrowLeft: selectionIndex - 1,
+      ArrowDown: selectionIndex - 1,
+      ArrowRight: selectionIndex + 1,
+      ArrowUp: selectionIndex + 1,
+      PageDown: selectionIndex - pageStep,
+      PageUp: selectionIndex + pageStep,
+      Home: 0,
+      End: points.length - 1,
+    };
+    if (!(event.key in moves)) {
+      if (event.key === 'Escape' && selectedIndex !== null) {
+        event.preventDefault();
+        setSelectedIndex(null);
+      }
+      return;
+    }
+    event.preventDefault();
+    selectIndex(moves[event.key]);
   }
 
   return (
@@ -125,9 +166,25 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
       <svg
         className="line-chart"
         viewBox={`0 0 ${width} ${height}`}
-        role="img"
+        role="slider"
+        tabIndex={0}
         aria-label={ariaLabel}
-        onPointerMove={event => updateHover(event.clientX, event.currentTarget)}
+        aria-describedby={instructionsId}
+        aria-orientation="horizontal"
+        aria-valuemin={1}
+        aria-valuemax={points.length}
+        aria-valuenow={selectionIndex + 1}
+        aria-valuetext={`${shortDate(selectionPoint.date)}: ${pointValuesText(selectionPoint, seriesNames, valueFormatter)}`}
+        onFocus={() => {
+          if (selectedIndex === null) setSelectedIndex(points.length - 1);
+        }}
+        onKeyDown={onKeyDown}
+        onPointerMove={event => setHoverIndex(indexAt(event.clientX, event.currentTarget))}
+        onPointerDown={event => {
+          const index = indexAt(event.clientX, event.currentTarget);
+          setHoverIndex(index);
+          if (event.pointerType !== 'mouse') setSelectedIndex(index);
+        }}
         onPointerLeave={() => setHoverIndex(null)}
       >
         {model.ticks.map((tick, index) => (
@@ -146,44 +203,37 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
             d={model.paths[index]}
           />
         ))}
-        {points.length === 1 &&
-          seriesOrder.map(seriesIndex => {
-            const value = points[0].values[seriesIndex];
-            return value === null ? null : (
-              <circle
-                key={seriesNames[seriesIndex]}
-                className={`chart-single-point chart-series-${seriesIndex}`}
-                cx={model.x(0)}
-                cy={model.y(value)}
-                r="3"
-              />
-            );
-          })}
         {labelIndexes.map(index => (
           <text key={points[index].date} className="chart-date" x={model.x(index)} y={height - 8} textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}>
             {shortDate(points[index].date)}
           </text>
         ))}
-        {hoverPoint && hoverIndex !== null && (
+        {activePoint && activeIndex !== null && (
           <g className="chart-hover">
-            <line x1={model.x(hoverIndex)} x2={model.x(hoverIndex)} y1={margin.top} y2={height - margin.bottom} />
-            {hoverPoint.values.map((value, seriesIndex) =>
+            <line x1={model.x(activeIndex)} x2={model.x(activeIndex)} y1={margin.top} y2={height - margin.bottom} />
+            {activePoint.values.map((value, seriesIndex) =>
               value === null ? null : (
-                <circle key={seriesNames[seriesIndex]} cx={model.x(hoverIndex)} cy={model.y(value)} r="3" className={`chart-hover-point chart-series-${seriesIndex}`} />
+                <circle key={seriesNames[seriesIndex]} cx={model.x(activeIndex)} cy={model.y(value)} r="3.5" className={`chart-hover-point chart-series-${seriesIndex}`} />
               ),
             )}
-            <text x={hoverTextX} y={margin.top + 5}>
-              {shortDate(hoverPoint.date)}
-            </text>
-            {hoverPoint.values.map((value, seriesIndex) => (
-              <text key={seriesNames[seriesIndex]} x={hoverTextX} y={margin.top + 21 + seriesIndex * 15}>
-                {seriesNames[seriesIndex]} {valueFormatter(value)}
-              </text>
-            ))}
           </g>
         )}
       </svg>
-      {points.length === 1 && <p className="chart-note">Only one day of data is available.</p>}
+      <p id={instructionsId} className="sr-only">
+        Use the left and right arrow keys to inspect exact values by date. Home and End move to the ends. Escape clears the selected point.
+      </p>
+      <div className="chart-readout" aria-hidden="true">
+        {activePoint ? (
+          <>
+            <span>{shortDate(activePoint.date)}</span>
+            {activePoint.values.map((value, index) => (
+              <span key={seriesNames[index]}>{seriesNames[index]} {valueFormatter(value)}</span>
+            ))}
+          </>
+        ) : (
+          <span className="chart-readout-hint">Hover, tap, or focus the chart for exact values.</span>
+        )}
+      </div>
       {seriesNames.length > 1 && (
         <figcaption className="chart-legend">
           {seriesNames.map((name, index) => (
@@ -193,27 +243,29 @@ export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], va
           ))}
         </figcaption>
       )}
-      <table className="sr-only">
-        <caption>{ariaLabel}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            {seriesNames.map(name => (
-              <th scope="col" key={name}>{name}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {points.map(point => (
-            <tr key={point.date}>
-              <th scope="row">{point.date}</th>
-              {point.values.map((value, index) => (
-                <td key={seriesNames[index]}>{valueFormatter(value)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{ariaLabel}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              {seriesNames.map(name => (
+                <th scope="col" key={name}>{name}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map(point => (
+              <tr key={point.date}>
+                <th scope="row">{point.date}</th>
+                {point.values.map((value, index) => (
+                  <td key={seriesNames[index]}>{valueFormatter(value)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
