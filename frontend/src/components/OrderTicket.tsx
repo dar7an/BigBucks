@@ -1,13 +1,14 @@
 import {useRef, useState, type FormEvent} from 'react';
 import {api, type OrderResponse, type Position, type Quote} from '../api';
 import {
+  buyNotionalCents,
   cents,
   dateTime,
-  notionalCents,
   parseDollarsToCents,
   parseQuantityMicros,
   quantityForAmount,
   quantityFromMicros,
+  sellNotionalCents,
 } from '../lib/format';
 import {Button} from './Button';
 import {FormMessage, TextField} from './Fields';
@@ -59,7 +60,11 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
       : amountCents && amountCents > 0
         ? quantityForAmount(amountCents, quote.price_cents)
         : null;
-  const estimatedCents = quantityMicros ? notionalCents(quantityMicros, quote.price_cents) : 0;
+  const estimatedCents = quantityMicros
+    ? side === 'buy'
+      ? buyNotionalCents(quantityMicros, quote.price_cents)
+      : sellNotionalCents(quantityMicros, quote.price_cents)
+    : 0;
   const quantityText = quantityMicros ? quantityFromMicros(quantityMicros) : '—';
   const resultingCash = side === 'buy' ? cashCents - estimatedCents : cashCents + estimatedCents;
 

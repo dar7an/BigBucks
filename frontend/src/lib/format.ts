@@ -52,9 +52,9 @@ export function shortDate(value: string): string {
 }
 
 export function parseDollarsToCents(raw: string): number | null {
-  const normalized = raw.trim().replace(/[$,]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const [whole, fraction = ''] = normalized.split('.');
+  const normalized = raw.trim();
+  if (!/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(\.\d{1,2})?$/.test(normalized)) return null;
+  const [whole, fraction = ''] = normalized.replace(/[$,]/g, '').split('.');
   const value = Number(whole) * 100 + Number(fraction.padEnd(2, '0') || 0);
   return Number.isSafeInteger(value) ? value : null;
 }
@@ -83,6 +83,17 @@ export function notionalCents(quantityMicros: bigint, priceCents: number): numbe
   const numerator = quantityMicros * BigInt(priceCents);
   const denominator = 1_000_000n;
   return Number((2n * numerator + denominator) / (2n * denominator));
+}
+
+export function buyNotionalCents(quantityMicros: bigint, priceCents: number): number {
+  const numerator = quantityMicros * BigInt(priceCents);
+  const denominator = 1_000_000n;
+  return Number((numerator + denominator - 1n) / denominator);
+}
+
+export function sellNotionalCents(quantityMicros: bigint, priceCents: number): number {
+  const numerator = quantityMicros * BigInt(priceCents);
+  return Number(numerator / 1_000_000n);
 }
 
 export function quantityForAmount(amountCents: number, priceCents: number): bigint {

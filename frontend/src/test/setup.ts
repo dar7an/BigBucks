@@ -1,0 +1,34 @@
+import '@testing-library/jest-dom/vitest';
+import {cleanup} from '@testing-library/react';
+import {afterEach} from 'vitest';
+
+declare global {
+  var __UI_SDK_STRICT__: boolean | undefined;
+}
+
+globalThis.__UI_SDK_STRICT__ = true;
+
+HTMLElement.prototype.showPopover = function showPopover() {};
+HTMLElement.prototype.hidePopover = function hidePopover() {};
+Element.prototype.getAnimations = () => [];
+Element.prototype.scrollIntoView = function scrollIntoView() {};
+Element.prototype.checkVisibility = () => true;
+Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
+document.elementFromPoint = () => null;
+document.elementsFromPoint = () => [];
+
+class ResizeObserverStub {
+  observe(_target: Element, _options?: ResizeObserverOptions) {}
+  unobserve(_target: Element) {}
+  disconnect() {}
+}
+
+globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
+
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent: '[popover] { display: block !important }',
+  }),
+);
+
+afterEach(cleanup);
