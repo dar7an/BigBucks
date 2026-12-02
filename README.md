@@ -41,6 +41,7 @@ entitlement proves otherwise.
 | [Configuration](docs/configuration.md) | Environment variables and market-data providers |
 | [API](docs/api.md) | `/api/v2` contract |
 | [Architecture](docs/architecture.md) | Modules, schema, ledger, history |
+| [Market data integrity](docs/market-data-integrity.md) | Provider truthfulness, quote binding, abuse controls, corporate-action safeguard |
 | [Deployment](docs/deployment.md) | Production requirements, container, migrations |
 | [Security](docs/security.md) | Sessions, CSRF, throttling, headers |
 | [Testing](docs/testing.md) | Automated checks |
