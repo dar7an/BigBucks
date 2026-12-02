@@ -47,6 +47,12 @@ jobs:
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
+      - name: Test frontend
+        working-directory: frontend
+        run: npm run test:run
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+      - name: Audit frontend production dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev
