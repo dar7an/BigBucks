@@ -2,159 +2,216 @@
 
 from __future__ import annotations
 
-import contextlib
+import logging
 import secrets
 from pathlib import Path
+from typing import Any
 
-from flask import Flask, flash, g, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, jsonify, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import formatters
+from .config import DEV_ONLY_PROVIDERS, LICENSED_PROVIDERS, MAIL_BACKENDS
 
 csrf = CSRFProtect()
-_DEFAULT_SECRET_KEY = "dev-change-me"
+log = logging.getLogger(__name__)
+
+# Client-side routes owned by the SPA; anything else under these prefixes is never the SPA.
+_NON_SPA_PREFIXES = ("api/", "static/")
+_NON_SPA_PATHS = {"api", "static", "healthz", "readyz"}
 
 
-def _load_or_create_secret_key(app: Flask) -> None:
-    """Keep local setup zero-config without shipping a known signing key."""
-    configured = str(app.config.get("SECRET_KEY") or "")
-    if configured != _DEFAULT_SECRET_KEY:
-        return
-    if app.config.get("APP_ENV") == "production":
-        raise RuntimeError(
-            "SECRET_KEY must be set when BIGBUCKS_ENV=production. "
-            "Generate one with: python -c 'import secrets; print(secrets.token_hex(32))'"
+class ConfigurationError(RuntimeError):
+    pass
+
+
+def _validate_config(app: Flask) -> None:
+    production = app.config["APP_ENV"] == "production"
+    provider = str(app.config.get("MARKET_DATA_PROVIDER") or "")
+    known = LICENSED_PROVIDERS | DEV_ONLY_PROVIDERS
+    if provider not in known:
+        raise ConfigurationError(
+            f"MARKET_DATA_PROVIDER must be one of {sorted(known)}; got {provider!r}. "
+            "Production requires a licensed provider: twelvedata or alphavantage."
         )
+    if app.config.get("MAIL_BACKEND") not in MAIL_BACKENDS:
+        raise ConfigurationError(f"MAIL_BACKEND must be one of {sorted(MAIL_BACKENDS)}.")
+    if provider == "twelvedata" and not app.config.get("TWELVE_DATA_API_KEY"):
+        raise ConfigurationError("MARKET_DATA_PROVIDER=twelvedata requires TWELVE_DATA_API_KEY.")
+    if provider == "alphavantage" and not app.config.get("ALPHA_VANTAGE_API_KEY"):
+        raise ConfigurationError(
+            "MARKET_DATA_PROVIDER=alphavantage requires ALPHA_VANTAGE_API_KEY."
+        )
+    if not production:
+        return
+    problems = []
+    if len(str(app.config.get("SECRET_KEY") or "")) < 32:
+        problems.append("SECRET_KEY must be set to at least 32 random characters")
+    if not app.config.get("DATABASE_URL"):
+        problems.append("DATABASE_URL must point at the production database (Postgres)")
+    if provider in DEV_ONLY_PROVIDERS:
+        problems.append(
+            f"MARKET_DATA_PROVIDER={provider} is development-only; configure a licensed provider"
+        )
+    if not app.config.get("SESSION_COOKIE_SECURE"):
+        problems.append("SESSION_COOKIE_SECURE must be enabled")
+    if app.config.get("MAIL_BACKEND") == "console":
+        problems.append("MAIL_BACKEND=console is development-only; use smtp or disabled")
+    if app.config.get("MAIL_BACKEND") == "smtp" and not (
+        app.config.get("SMTP_HOST") and app.config.get("MAIL_FROM")
+    ):
+        problems.append("MAIL_BACKEND=smtp requires SMTP_HOST and MAIL_FROM")
+    if app.config.get("MAIL_BACKEND") == "smtp" and not app.config.get("PUBLIC_BASE_URL"):
+        problems.append("MAIL_BACKEND=smtp requires PUBLIC_BASE_URL for reset links")
+    if problems:
+        raise ConfigurationError("Refusing to start in production: " + "; ".join(problems) + ".")
+
+
+def _ensure_secret_key(app: Flask) -> None:
+    """Zero-config local setup without shipping a known signing key."""
+    if app.config.get("SECRET_KEY") or app.config["APP_ENV"] == "production":
+        return
     key_path = Path(app.instance_path) / "secret_key"
     key_path.parent.mkdir(parents=True, exist_ok=True)
     if not key_path.exists():
         key_path.write_text(secrets.token_hex(32), encoding="utf-8")
-        with contextlib.suppress(OSError):
-            key_path.chmod(0o600)
+        key_path.chmod(0o600)
     app.config["SECRET_KEY"] = key_path.read_text(encoding="utf-8").strip()
 
 
-def create_app(test_config: dict | None = None) -> Flask:
+def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app = Flask(__name__, instance_relative_config=True)
-    db_folder = Path(app.root_path) / "database"
-    db_folder.mkdir(parents=True, exist_ok=True)
     app.config.from_object("bigbucks.config.Config")
-    app.config["DATABASE"] = app.config.get("DATABASE") or str(db_folder / "stock_database.db")
     if test_config:
         app.config.update(test_config)
-    _load_or_create_secret_key(app)
+    _ensure_secret_key(app)
+    _validate_config(app)
+
+    hops = int(app.config.get("TRUST_PROXY_HOPS") or 0)
+    if hops > 0:
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops
+        )
 
     csrf.init_app(app)
 
-    from . import db as db_module
+    from . import auth, db, market
+    from .api import bp as api_bp
 
-    db_module.init_app(app)
+    db.init_app(app)
+    market.init_app(app)
+    app.register_blueprint(api_bp)
+    app.before_request(auth.load_current_user)
 
-    from . import account, admin, api, auth, history, home, metrics, search, trade
+    _register_health(app)
+    _register_spa(app)
+    _register_errors(app)
+    _register_headers(app)
+    return app
 
-    app.register_blueprint(auth.bp)
-    app.register_blueprint(home.bp)
-    app.register_blueprint(search.bp)
-    app.register_blueprint(trade.bp)
-    app.register_blueprint(account.bp)
-    app.register_blueprint(admin.bp)
-    app.register_blueprint(metrics.bp)
-    app.register_blueprint(history.bp)
-    app.register_blueprint(api.bp)
 
-    app.add_url_rule("/", endpoint="index", view_func=home.index)
+def _register_health(app: Flask) -> None:
+    from . import db
 
-    @app.route("/app")
-    @app.route("/app/")
-    @app.route("/app/<path:_path>")
-    def react_app(_path: str = ""):
-        index = Path(app.static_folder or "") / "app" / "index.html"
-        if index.exists():
-            return send_file(index)
+    @app.get("/healthz")
+    def healthz():
+        return jsonify({"status": "ok"})
+
+    @app.get("/readyz")
+    def readyz():
+        try:
+            db.ping()
+            current, head = db.migration_status(app)
+        except Exception:
+            log.exception("readiness check failed")
+            return jsonify({"status": "unavailable", "database": "unreachable"}), 503
+        if current != head:
+            return jsonify(
+                {"status": "unavailable", "database": "migrations pending", "current": current}
+            ), 503
+        return jsonify({"status": "ready", "migration": current})
+
+
+def _register_spa(app: Flask) -> None:
+    def spa_index() -> Path:
+        return Path(app.static_folder or "") / "app" / "index.html"
+
+    @app.get("/")
+    @app.get("/<path:path>")
+    def spa(path: str = ""):
+        if path in _NON_SPA_PATHS or path.startswith(_NON_SPA_PREFIXES):
+            abort(404)
+        index = spa_index()
+        if not index.exists():
+            return (
+                "The web client has not been built. Run `npm ci && npm run build` in frontend/.",
+                503,
+                {"Content-Type": "text/plain; charset=utf-8"},
+            )
         return (
-            "The Astryx interface has not been built. Run `npm run build` in frontend/.",
-            503,
-            {"Content-Type": "text/plain; charset=utf-8"},
+            index.read_bytes(),
+            200,
+            {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"},
         )
 
-    @app.before_request
-    def prepare_request() -> None:
-        g.csp_nonce = secrets.token_urlsafe(16)
 
-    app.before_request(auth.load_logged_in_user)
+def _wants_json() -> bool:
+    return request.path.startswith("/api/") or request.path in {"/healthz", "/readyz"}
 
-    for name, func in {
-        "usd": formatters.usd,
-        "signed_usd": formatters.signed_usd,
-        "pct": formatters.pct,
-        "signed_pct": formatters.signed_pct,
-        "compact": formatters.compact_number,
-        "shares": formatters.shares,
-    }.items():
-        app.jinja_env.filters[name] = func
 
-    @app.context_processor
-    def inject_globals():
-        return {
-            "paper_disclaimer": (
-                "Paper trading — virtual cash, last close, whole shares, no commissions."
-            )
-        }
-
-    @app.errorhandler(404)
-    def not_found(_e):
-        return render_template("errors/404.html"), 404
-
-    @app.errorhandler(403)
-    def forbidden(_e):
-        return render_template("errors/403.html"), 403
-
-    @app.errorhandler(500)
-    def server_error(_e):
-        return render_template("errors/500.html"), 500
-
+def _register_errors(app: Flask) -> None:
     @app.errorhandler(CSRFError)
-    def csrf_error(_e):
-        message = "This form expired. Refresh the page and try again."
-        if request.path.startswith("/api/v1/"):
-            return jsonify({"error": message}), 400
-        flash(message, "error")
-        target = request.referrer or ""
-        if auth.is_safe_redirect_target(target, request.host):
-            return redirect(target)
-        return redirect(url_for("auth.login"))
+    def csrf_error(_e: CSRFError):
+        return jsonify(
+            {"error": "Your session expired. Refresh and try again.", "code": "csrf_failed"}
+        ), 400
 
+    @app.errorhandler(HTTPException)
+    def http_error(e: HTTPException):
+        if not _wants_json():
+            return e
+        code = (e.name or "error").lower().replace(" ", "_")
+        return jsonify({"error": e.description or e.name, "code": code}), e.code or 500
+
+    @app.errorhandler(Exception)
+    def server_error(e: Exception):
+        log.exception("unhandled error")
+        if _wants_json():
+            return jsonify({"error": "Something went wrong.", "code": "server_error"}), 500
+        return "Internal Server Error", 500
+
+
+def _register_headers(app: Flask) -> None:
     @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
             "Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"
         )
-        nonce = getattr(g, "csp_nonce", "")
-        script_src = "'self'" + (f" 'nonce-{nonce}'" if nonce else "")
         response.headers.setdefault(
             "Content-Security-Policy",
             "; ".join(
                 [
                     "default-src 'self'",
-                    f"script-src {script_src}",
+                    "script-src 'self'",
                     "style-src 'self' 'unsafe-inline'",
                     "img-src 'self' data:",
-                    "font-src 'self'",
+                    "font-src 'self' data:",
                     "connect-src 'self'",
                     "object-src 'none'",
                     "base-uri 'self'",
                     "form-action 'self'",
-                    "frame-ancestors 'self'",
+                    "frame-ancestors 'none'",
                 ]
             ),
         )
+        if request.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
         if app.config.get("SESSION_COOKIE_SECURE"):
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
         return response
-
-    return app

@@ -1,126 +1,155 @@
-"""SQLite connection, schema init, transactions, and CLI."""
+"""Database engine, per-request sessions, Alembic integration, and CLI."""
 
 from __future__ import annotations
 
-import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import click
-from flask import current_app, g
+from flask import Flask, current_app, g
+from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
+
+MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
 
-def get_db() -> sqlite3.Connection:
-    if "db" not in g:
-        path = Path(current_app.config["DATABASE"])
-        path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(path, detect_types=0, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        conn.isolation_level = None  # autocommit; ledger uses explicit BEGIN IMMEDIATE
-        conn.execute("PRAGMA foreign_keys = ON")
-        g.db = conn
-    return g.db
+def database_url(app: Flask) -> str:
+    url = str(app.config.get("DATABASE_URL") or "")
+    if url:
+        # Accept Heroku/Render-style URLs and pin the psycopg 3 driver.
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+    path = Path(app.instance_path) / "bigbucks.db"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return f"sqlite:///{path}"
 
 
-def close_db(_exc=None) -> None:
-    db = g.pop("db", None)
-    if db is not None:
-        db.close()
+def build_engine(url: str) -> Engine:
+    parsed = make_url(url)
+    if parsed.get_backend_name() != "sqlite":
+        return create_engine(url, pool_pre_ping=True, future=True)
+    engine = create_engine(url, connect_args={"timeout": 15}, future=True)
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_connect(dbapi_conn: Any, _record: Any) -> None:
+        # Let SQLAlchemy own transaction boundaries so we can BEGIN IMMEDIATE.
+        dbapi_conn.isolation_level = None
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA foreign_keys = ON")
+        cur.execute("PRAGMA busy_timeout = 15000")
+        if parsed.database and parsed.database != ":memory:":
+            cur.execute("PRAGMA journal_mode = WAL")
+        cur.close()
+
+    @event.listens_for(engine, "begin")
+    def _sqlite_begin(conn: Any) -> None:
+        # Serialize writers up front; avoids SQLITE_BUSY on lock upgrade mid-transaction.
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+
+    return engine
+
+
+def get_engine() -> Engine:
+    return current_app.extensions["bigbucks_engine"]
+
+
+def get_session() -> Session:
+    if "db_session" not in g:
+        g.db_session = current_app.extensions["bigbucks_sessionmaker"]()
+    return g.db_session
+
+
+def close_session(_exc: BaseException | None = None) -> None:
+    session = g.pop("db_session", None)
+    if session is not None:
+        session.close()
 
 
 @contextmanager
-def immediate_transaction(db: sqlite3.Connection):
-    """Serialize one write transaction and always release it exactly once."""
-    db.execute("BEGIN IMMEDIATE")
+def transaction() -> Iterator[Session]:
+    """Run one unit of work; commit on success, roll back on any error."""
+    session = get_session()
+    if session.in_transaction():
+        session.commit()
     try:
-        yield
-    except Exception:
-        db.execute("ROLLBACK")
+        yield session
+        session.commit()
+    except BaseException:
+        session.rollback()
         raise
-    else:
-        db.execute("COMMIT")
 
 
-def migrate_db() -> None:
-    """Apply additive schema upgrades to databases created before the modernization."""
-    db = get_db()
-    db.execute(
-        """CREATE TABLE IF NOT EXISTS login_attempts (
-            attempt_key TEXT PRIMARY KEY,
-            failures INTEGER NOT NULL CHECK (failures >= 0),
-            first_failure REAL NOT NULL,
-            locked_until REAL NOT NULL DEFAULT 0
-        )"""
+def is_postgres() -> bool:
+    return get_engine().dialect.name == "postgresql"
+
+
+def alembic_config(url: str):
+    from alembic.config import Config as AlembicConfig
+
+    cfg = AlembicConfig()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    return cfg
+
+
+def upgrade_database(app: Flask, revision: str = "head") -> None:
+    from alembic import command
+
+    cfg = alembic_config(database_url(app))
+    with app.extensions["bigbucks_engine"].begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, revision)
+
+
+def migration_status(app: Flask) -> tuple[str | None, str | None]:
+    """Return (current, head) revision identifiers."""
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory.from_config(alembic_config(database_url(app)))
+    with app.extensions["bigbucks_engine"].connect() as connection:
+        current = MigrationContext.configure(connection).get_current_revision()
+    return current, script.get_current_head()
+
+
+def ping() -> None:
+    with get_engine().connect() as connection:
+        connection.execute(text("SELECT 1"))
+
+
+@click.group("db")
+def db_cli() -> None:
+    """Database migrations."""
+
+
+@db_cli.command("upgrade")
+@click.argument("revision", default="head")
+def upgrade_command(revision: str) -> None:
+    """Apply Alembic migrations (non-destructive)."""
+    upgrade_database(current_app._get_current_object(), revision)  # type: ignore[attr-defined]
+    click.echo(f"Database upgraded to {revision}.")
+
+
+@db_cli.command("current")
+def current_command() -> None:
+    """Show the applied and head migration revisions."""
+    current, head = migration_status(current_app._get_current_object())  # type: ignore[attr-defined]
+    click.echo(f"current={current} head={head}")
+
+
+def init_app(app: Flask) -> None:
+    engine = app.extensions.get("bigbucks_engine") or build_engine(database_url(app))
+    app.extensions["bigbucks_engine"] = engine
+    app.extensions["bigbucks_sessionmaker"] = sessionmaker(
+        bind=engine, expire_on_commit=False, future=True
     )
-    existing = {
-        row["name"]
-        for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
-    }
-    if "holdings" in existing:
-        db.execute("CREATE INDEX IF NOT EXISTS idx_holdings_ticker ON holdings(ticker)")
-    if "transactions" in existing:
-        db.execute(
-            "CREATE INDEX IF NOT EXISTS idx_tx_user_ticker_id ON transactions(user_id, ticker, id)"
-        )
-        db.execute("CREATE INDEX IF NOT EXISTS idx_tx_created_at ON transactions(created_at)")
-    db.commit()
-
-
-def init_db() -> None:
-    db = get_db()
-    schema = Path(current_app.root_path) / "schema.sql"
-    db.executescript(schema.read_text(encoding="utf-8"))
-    db.execute("PRAGMA journal_mode = WAL")
-    db.commit()
-    from . import fixtures
-
-    fixtures.seed_market(db)
-    if current_app.config.get("SEED_DEMO_USERS"):
-        fixtures.seed_demo_users(db, float(current_app.config["STARTING_CASH"]))
-
-
-def _has_users(db: sqlite3.Connection) -> bool:
-    row = db.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'"
-    ).fetchone()
-    if row is None:
-        return False
-    return bool(db.execute("SELECT EXISTS(SELECT 1 FROM users)").fetchone()[0])
-
-
-@click.command("init-db")
-@click.option("--yes", is_flag=True, help="Confirm wiping an existing database.")
-def init_db_command(yes: bool) -> None:
-    """Wipe the SQLite file, recreate tables, and seed fixture prices."""
-    db = get_db()
-    if _has_users(db) and not yes:
-        click.confirm(
-            "init-db permanently erases every account, holding, and trade. Continue?",
-            abort=True,
-        )
-    init_db()
-    click.echo("Initialized the database and seeded fixture market data.")
-    if current_app.config.get("SEED_DEMO_USERS"):
-        click.echo(
-            "WARNING: demo accounts alice/alicepass and admin/adminpass were seeded; change them before sharing."
-        )
-
-
-@click.command("make-admin")
-@click.argument("username")
-def make_admin_command(username: str) -> None:
-    """Grant the admin role to an existing username."""
-    db = get_db()
-    cur = db.execute("UPDATE users SET role = 'admin' WHERE username = ?", (username,))
-    db.commit()
-    if cur.rowcount == 0:
-        raise click.ClickException(f"No user named {username!r}.")
-    click.echo(f"{username} is now an admin.")
-
-
-def init_app(app) -> None:
-    app.teardown_appcontext(close_db)
-    app.cli.add_command(init_db_command)
-    app.cli.add_command(make_admin_command)
-    with app.app_context():
-        migrate_db()
+    app.teardown_appcontext(close_session)
+    app.cli.add_command(db_cli)
+    if app.config.get("AUTO_MIGRATE"):
+        upgrade_database(app)

@@ -1,21 +1,27 @@
-"""Shared input validation for form and market-data boundaries."""
+"""Shared input validation."""
 
 from __future__ import annotations
 
 import re
 
-USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,31}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
-MIN_PASSWORD_LENGTH = 8
+TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,14}$")
+MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 256
 MAX_EMAIL_LENGTH = 254
-MAX_NAME_LENGTH = 80
-MAX_TRADE_QUANTITY = 1_000_000
+MAX_DISPLAY_NAME_LENGTH = 80
+
+
+def normalize_email(raw: object) -> str:
+    return str(raw or "").strip().lower()
 
 
 def valid_email(email: str) -> bool:
     return len(email) <= MAX_EMAIL_LENGTH and EMAIL_RE.fullmatch(email) is not None
+
+
+def normalize_ticker(raw: object) -> str:
+    return str(raw or "").strip().upper()
 
 
 def valid_ticker(ticker: str) -> bool:
@@ -30,11 +36,9 @@ def password_error(password: str) -> str | None:
     return None
 
 
-def parse_share_quantity(raw: str) -> int | None:
-    """Parse a positive ASCII decimal quantity; reject Unicode digits and huge orders."""
-    if not raw or not raw.isascii() or not raw.isdigit():
-        return None
-    quantity = int(raw)
-    if quantity < 1 or quantity > MAX_TRADE_QUANTITY:
-        return None
-    return quantity
+def display_name_error(name: str) -> str | None:
+    if len(name) > MAX_DISPLAY_NAME_LENGTH:
+        return f"Display names must be at most {MAX_DISPLAY_NAME_LENGTH} characters."
+    if any(ord(ch) < 32 for ch in name):
+        return "Display names cannot contain control characters."
+    return None

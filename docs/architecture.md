@@ -1,87 +1,56 @@
 # Architecture
 
-BigBucks is a Flask application with a small SQLite database and a React 19
-single-page interface built with Astryx. The design favors simple, inspectable
-boundaries over framework machinery.
+A single Flask process (modular monolith) serves the JSON API and the built
+React SPA. Storage is SQLAlchemy 2.x over Postgres (production) or SQLite
+(development/tests), with schema changes managed by Alembic
+(`bigbucks/migrations`).
 
-## Request flow
-
-```text
-Browser
-  |
-  v
-Flask blueprints
-  |-- api: versioned JSON contract for the React interface
-  |-- auth, account, home, search, trade, metrics, history, admin: legacy HTML
-  |
-  |-- ledger.py     cash, positions, atomic trade writes
-  |-- market.py     price loading and vendor parsing
-  |-- analytics.py  returns, covariance, Sharpe, report assembly
-  |-- solver.py     mean-variance frontier mathematics
-  v
-SQLite in WAL mode
-```
-
-The React interface in `frontend/` uses TypeScript, Vite, Astryx components,
-a custom Natural theme built on Matcha, and Recharts. It communicates only with the
-same-origin `/api/v1` JSON blueprint. Flask serves the production build from
-`bigbucks/static/app` at `/app`; the root URL redirects there. Server-rendered
-Jinja routes remain as a compatibility fallback, but new user-interface work
-belongs in the React application.
-
-## Main modules
+## Modules
 
 | Module | Responsibility |
 |---|---|
-| `bigbucks/__init__.py` | Application factory, configuration, security headers, blueprint registration. |
-| `bigbucks/config.py` | Environment parsing and defaults. |
-| `bigbucks/db.py` | SQLite connections, additive migrations, CLI commands. |
-| `bigbucks/api.py` | JSON authentication, portfolio, market, trade, metrics, history, account, and admin contract. |
-| `bigbucks/auth.py` | Registration, login, throttling, safe redirects, logout. |
-| `bigbucks/account.py` | Email and password changes. |
-| `bigbucks/home.py` | Portfolio dashboard. |
-| `bigbucks/trade.py` | Trade form validation and execution. |
-| `bigbucks/ledger.py` | Atomic cash, holding, and transaction writes. |
-| `bigbucks/search.py` | Quote pages and same-origin chart JSON. |
-| `bigbucks/market.py` | Fixture loading, Alpha Vantage loading, price parsing. |
-| `bigbucks/metrics.py` | User metrics route. |
-| `bigbucks/admin.py` | Administrator overview and analysis routes. |
-| `bigbucks/analytics.py` | Shared portfolio-statistics engine. |
-| `bigbucks/solver.py` | Validated unconstrained frontier solver. |
-| `bigbucks/validation.py` | Shared input validation boundaries. |
+| `bigbucks/__init__.py` | App factory, production config validation, `/healthz`, `/readyz`, SPA shell, error JSON, security headers |
+| `config.py` | Environment settings and provider classification |
+| `db.py` | Engine/session per request, SQLite pragmas (`BEGIN IMMEDIATE`, WAL, FKs), `flask db upgrade/current` |
+| `models.py` | Tables and constraints |
+| `money.py` | Integer cents and micro-share arithmetic, quantity parsing |
+| `auth.py` | Password hashing, server-side sessions, throttling, reset tokens |
+| `ledger.py` | Order execution, positions, portfolio valuation, history replay |
+| `market/` | `MarketDataProvider` interface, `twelvedata`, `alphavantage`, `yahoo_dev`, `fixture` adapters, cache service |
+| `api/` | `/api/v2` routes |
+| `mailer.py` | SMTP (or development console) email |
 
-Python 3.15 lazy imports defer the numerical stack until analytics or fixture
-generation first uses it. This keeps ordinary application startup smaller
-without moving imports into functions.
+## Schema
 
-## Database
+- `users`: email (unique, lower-cased), password hash, display name, `cash_cents`, `starting_cash_cents`, `portfolio_epoch`.
+- `user_sessions`: SHA-256 of the random session token, expiry. Deleting rows revokes sessions.
+- `ledger_entries`: append-only (`deposit`, `buy`, `sell`, `adjustment`) with `cash_delta_cents`, `cash_after_cents`, `quantity_micros`, `price_cents`, `cost_basis_delta_cents`, `realized_pnl_cents`, order mode, quote source/as-of, and `epoch`. Unique `(user_id, idempotency_key)`. A database trigger rejects `UPDATE` (SQLite and Postgres); rows are deleted only by account deletion cascade.
+- `positions`: `(user_id, ticker)` with `quantity_micros > 0` and `cost_cents ≥ 0`.
+- `instruments`, `price_bars` (`(ticker, date)`), `quote_cache`: market-data metadata and caches.
+- `password_reset_tokens`: SHA-256 token hash, expiry, `used_at`.
+- `rate_limits`: login and reset throttling counters.
 
-The schema contains these principal tables:
+## Ledger
 
-- `users`: account identity, password hash, role, and cash balance.
-- `login_attempts`: recent failed-login timestamps used for throttling.
-- `holdings`: one current whole-share position per user and ticker.
-- `transactions`: the append-only trade journal.
-- `symbols`: ticker metadata.
-- `historic_prices`: stored daily bars.
+Money is integer cents; quantity is integer micro-shares. An order:
 
-SQLite write-ahead logging improves read/write concurrency for this small
-application. Trade execution uses one immediate transaction. A buy decreases
-cash only if sufficient cash exists, updates the position, and appends the
-journal row together; a sell uses the same all-or-nothing pattern. Partial
-database writes are not committed.
+1. Validates input and checks the idempotency key (replay returns the original fill).
+2. Fetches a fresh quote (within `QUOTE_TTL_SECONDS`); provider failure rejects the order.
+3. In one transaction, locks the user row (`SELECT … FOR UPDATE`; SQLite uses `BEGIN IMMEDIATE`), updates cash, creates/updates/deletes the position, and appends the ledger entry.
 
-## Data boundaries
+Notional = `round_half_up(quantity_micros × price_cents / 1,000,000)`. Dollar
+orders use `floor(amount × 1,000,000 / price)` micro-shares so the fill never
+exceeds the amount. Sells release cost basis proportionally
+(`round_half_up(cost × sold / held)`; selling everything releases all of it),
+and realized P&L is proceeds minus released basis. Average cost is
+`cost_cents / quantity`.
 
-User input is validated at route boundaries. SQL statements use parameters.
-Market-data payloads are parsed defensively before insertion. Analytics works
-only with positive finite prices and requires enough overlapping observations
-before producing statistics.
+Resetting a portfolio increments `portfolio_epoch`, clears positions and writes
+a new deposit. Earlier entries remain for export.
 
-## Intentional omissions
+## History
 
-BigBucks does not include an ORM, migration framework, Redis, Docker
-requirement, asynchronous worker, or separate API service. Those systems would
-add operational cost without solving a present problem for a small teaching
-deployment. The Vite build pipeline is intentionally limited to the frontend
-directory and produces static files served by Flask.
+`/portfolio/history` replays the current epoch's ledger over cached daily
+closes on SPY's trading calendar. Holdings are valued at each day's close
+(falling back to the fill price before any bar is known). SPY adjusted closes
+are scaled to the first point's equity for comparison. Days use UTC dates.

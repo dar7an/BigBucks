@@ -1,55 +1,29 @@
 # Security
 
-BigBucks includes baseline controls expected of a small modern Flask
-application. It remains a teaching application and must not be used for real
-money or client financial data.
-
-## Authentication and sessions
-
-- Passwords are hashed with Werkzeug.
-- Login failures are throttled per account.
-- Unknown users receive constant-time password-check work to reduce timing
-  differences.
-- Session cookies are HTTP-only and SameSite.
-- Secure cookies are the default in production.
-- Logout is POST-only and protected by CSRF.
-- Password changes invalidate other sessions.
-- Email and password changes require the current password.
-
-## Forms and input
-
-- Flask-WTF validates CSRF tokens on forms.
-- Redirect targets are restricted to safe local or same-host targets.
-- Tickers, usernames, email addresses, passwords, and share quantities are
-  validated at route boundaries.
-- Trading is limited to positive whole-share quantities within a configured
-  upper bound.
-- Request bodies are size-limited.
-
-## Database access
-
-- SQL statements use parameters.
-- Trade execution is atomic: cash, holdings, and journal rows commit together.
-- SQLite constraints reject invalid quantities and prices at the storage layer.
-- Vendor price rows are parsed and rejected when malformed, non-positive, or
-  non-finite.
-
-## Browser protections
-
-Responses include a Content Security Policy and frame, referrer, and
-permissions headers. JavaScript is same-origin. Chart.js is vendored locally,
-so chart rendering does not depend on a third-party CDN or expose browsing
-behavior to one.
-
-## Secrets
-
-`SECRET_KEY` is required in production. Alpha Vantage keys belong in environment
-configuration or a secret manager, not in source control. `.env` files must not
-be committed.
-
-## Residual risk
-
-The application does not provide hardened multi-tenant financial infrastructure.
-Before using it beyond a controlled class environment, perform a deployment-
-specific review of authentication policy, backups, monitoring, rate limiting at
-the proxy, database concurrency, abuse handling, and incident response.
+- **Identity**: email + password (≥ 10 chars), hashed with Werkzeug's default
+  scrypt. No seeded or demo accounts exist in any environment.
+- **Sessions**: login issues a random 256-bit token stored in the signed,
+  HTTP-only, `SameSite=Lax` Flask cookie; only its SHA-256 is stored in
+  `user_sessions`. Logout deletes the row. Password change revokes every other
+  session; password reset and account deletion revoke all. Sessions expire after
+  `SESSION_LIFETIME_DAYS`. Cookies are `Secure` in production.
+- **CSRF**: Flask-WTF on every state-changing request; the SPA sends
+  `X-CSRFToken` from `/api/v2/auth/me`.
+- **Throttling**: 5 failed logins per email+IP within 15 minutes lock that pair
+  for 1 minute. Reset requests are limited to 3 per email per 15 minutes.
+  Login does a password-hash check even for unknown emails to blunt timing
+  enumeration. Throttles live in the database, so they hold across workers.
+- **Password reset**: single-use 256-bit tokens, stored hashed, expire after
+  `PASSWORD_RESET_TTL_MINUTES`. Request responses never reveal whether an email
+  exists. Links are only emailed over SMTP; the console backend is refused in
+  production.
+- **Headers**: CSP (`default-src 'self'`), `X-Frame-Options: DENY`,
+  `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS when served over
+  HTTPS.
+- **Ledger integrity**: integer arithmetic only; a database trigger rejects
+  updates to `ledger_entries`; per-user row locks serialize orders;
+  idempotency keys are unique per user.
+- **CSV export**: cells beginning with `= + - @` are prefixed to prevent
+  spreadsheet formula injection.
+- **Config**: production refuses weak secrets, SQLite fallback, development
+  market-data providers, insecure cookies, and console mail.

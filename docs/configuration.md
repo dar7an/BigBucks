@@ -1,69 +1,42 @@
 # Configuration
 
-BigBucks reads configuration from environment variables. The `python-dotenv`
-package loads variables from a local `.env` file when present.
+All settings come from environment variables (a local `.env` is loaded if
+present). See [`.env.example`](../.env.example) for the full list with defaults.
 
-Copy `.env.example` to `.env` for local overrides. Never commit `.env` or real
-API keys.
+`BIGBUCKS_ENV=production` turns on fail-closed validation. The app refuses to
+start unless:
 
-## Settings
+- `SECRET_KEY` is at least 32 characters;
+- `DATABASE_URL` is set (Postgres; `postgres://` and `postgresql://` URLs are
+  rewritten to the psycopg 3 driver);
+- `MARKET_DATA_PROVIDER` is a licensed provider (`twelvedata` or
+  `alphavantage`) with its API key;
+- `SESSION_COOKIE_SECURE` is on (default in production);
+- `MAIL_BACKEND` is `smtp` (with `SMTP_HOST`, `MAIL_FROM`, `PUBLIC_BASE_URL`)
+  or `disabled`. `console` is development-only.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `BIGBUCKS_ENV` | `development` | Use `production` for a shared deployment. |
-| `SECRET_KEY` | generated locally | Signs Flask sessions. Required in production. |
-| `MARKET_DATA_SOURCE` | `fixture` | Selects `fixture` or `alphavantage` market data. |
-| `ALPHA_VANTAGE_API_KEY` | empty | Required only for Alpha Vantage mode. |
-| `RISK_FREE_RATE` | `0.043` | Annual risk-free rate as a decimal. |
-| `STARTING_CASH` | `1000000` | Virtual cash credited when a user registers. |
-| `SEED_DEMO_USERS` | `1` | Seeds public demo users during `init-db`; set to `0` when sharing. |
-| `SESSION_COOKIE_SECURE` | environment-dependent | Secure in production; non-secure in local development. |
-| `BIGBUCKS_DATABASE` | `bigbucks/database/stock_database.db` | Optional SQLite database path. |
+## Market data providers
 
-## Secret key
+| Provider | Key | Production | Notes |
+|---|---|---|---|
+| `twelvedata` | `TWELVE_DATA_API_KEY` | Allowed | Documented `/quote`, `/time_series`, `/symbol_search`. Display and redistribution rights depend on **your** Twelve Data plan/agreement. |
+| `alphavantage` | `ALPHA_VANTAGE_API_KEY` | Allowed | `GLOBAL_QUOTE`, `TIME_SERIES_DAILY`, `SYMBOL_SEARCH`. Free keys are rate-limited and not licensed for commercial display; use a premium/commercial agreement. |
+| `yahoo_dev` | none | **Refused** | Undocumented Yahoo chart/search endpoints. Local evaluation only. |
+| `fixture` | none | **Refused** | Deterministic synthetic prices, labelled `fixture`. Offline dev/tests. |
 
-In development, BigBucks creates and reuses a random key in Flask's instance
-folder when `SECRET_KEY` is absent. In production, startup fails without an
-explicit key. Generate one with:
+"Allowed" means the app will start; it is not legal advice. Before launching,
+confirm your vendor agreement permits displaying delayed quotes to your users.
 
-```bash
-python3.15 -c 'import secrets; print(secrets.token_hex(32))'
-```
+Providers implement `bigbucks.market.base.MarketDataProvider` (`quote`,
+`daily_bars`, `search`). To add a vendor, implement that class, mark it
+`licensed = True` only if you hold display rights, and register it in
+`bigbucks/market/__init__.py` and `LICENSED_PROVIDERS` in `config.py`.
 
-Treat the key as a password. Changing it invalidates existing sessions.
+Quotes are cached in `quote_cache` for `QUOTE_TTL_SECONDS` (default 90s); daily
+bars are cached in `price_bars` and refreshed after `BARS_TTL_SECONDS`.
+Read endpoints may serve an expired cached quote with `"stale": true` when the
+provider fails. Orders never do: they require a quote fetched within the TTL and
+are rejected with `503 market_data_unavailable` otherwise.
 
-## Market data
-
-### Fixture mode
-
-`MARKET_DATA_SOURCE=fixture` is the default. It uses deterministic simulated
-prices bundled with the application. It works offline and keeps tests
-repeatable.
-
-Fixture prices are teaching data. They are not real historical prices.
-
-### Alpha Vantage mode
-
-Set:
-
-```bash
-MARKET_DATA_SOURCE=alphavantage
-ALPHA_VANTAGE_API_KEY=your_key
-```
-
-BigBucks fetches daily bars when a ticker is first viewed and stores them in
-SQLite. Later views use the stored data. Login does not call the vendor.
-
-The free `TIME_SERIES_DAILY` endpoint does not provide a separate adjusted
-close in the form used by this application, so adjusted close is stored as
-close. Dividends and splits are therefore not fully reflected.
-
-Malformed, non-positive, or non-finite vendor rows are skipped rather than
-written to the database.
-
-## SQLite location
-
-By default the database is `bigbucks/database/stock_database.db` inside the
-repository. Set `BIGBUCKS_DATABASE` to an absolute or deployment-specific path
-when the application directory should remain read-only or when data belongs on
-a separate persistent volume.
+The API exposes no news or fundamentals. Search returns sector/industry only
+when the provider supplies them.

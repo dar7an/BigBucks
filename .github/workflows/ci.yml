@@ -50,6 +50,3 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
-      - name: Validate Astryx build
-        working-directory: frontend
-        run: npx astryx doctor --built .

@@ -1,88 +1,53 @@
 # Deployment
 
-This guide describes a small single-host deployment. Put HTTPS in front of the
-application with a reverse proxy such as nginx or Caddy.
+## Requirements
 
-## Prepare the host
+- Postgres 14+ reachable via `DATABASE_URL`.
+- A licensed market-data provider and key (`twelvedata` or `alphavantage`).
+  Confirm your plan permits displaying delayed data to your users.
+- HTTPS termination in front of the app; set `TRUST_PROXY_HOPS` to the number
+  of trusted proxies.
+- Optional SMTP for password reset (`MAIL_BACKEND=smtp`, `SMTP_*`,
+  `MAIL_FROM`, `PUBLIC_BASE_URL`); otherwise `MAIL_BACKEND=disabled`.
 
-Install [Python 3.15](https://www.python.org/downloads/) or newer and
-[Node.js 24](https://nodejs.org/) or newer, create a deployment user, and choose a persistent
-location for the SQLite database. The database directory must be writable by
-the application and included in backups.
+The app refuses to start in production when any requirement is unmet (see
+[Configuration](configuration.md)).
 
-Install dependencies:
+## Container
 
-```bash
-python3.15 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
-```
-
-The build writes static assets to `bigbucks/static/app`. Rebuild them whenever
-the frontend source changes; the directory is generated and is not committed.
-
-## Configure production
-
-Set at least:
+The [`Dockerfile`](../Dockerfile) builds the frontend (`npm ci && npm run build`
+writes `bigbucks/static/app`), installs `requirements.txt`, and runs gunicorn on
+port 8000 as a non-root user with `BIGBUCKS_ENV=production`. The image must
+contain `bigbucks/static/app/index.html`; without it non-API routes return 503.
 
 ```bash
-export BIGBUCKS_ENV=production
-export SECRET_KEY="$(python3.15 -c 'import secrets; print(secrets.token_hex(32))')"
-export SEED_DEMO_USERS=0
-export BIGBUCKS_DATABASE=/path/to/persistent/stock_database.db
+docker build -t bigbucks .
+docker run --rm --env-file prod.env bigbucks flask --app bigbucks db upgrade   # release step
+docker run -p 8000:8000 --env-file prod.env bigbucks
 ```
 
-Use a process manager or environment file rather than typing secrets into shell
-history. Never commit production secrets.
+Without a container: build the frontend, `pip install -r requirements.txt`,
+run `flask --app bigbucks db upgrade`, then
+`gunicorn 'bigbucks:create_app()'`.
 
-## Initialize the database once
+## Migrations
 
-```bash
-flask --app bigbucks init-db --yes
-```
+Production does not migrate on startup (`AUTO_MIGRATE` defaults off). Run
+`flask --app bigbucks db upgrade` once per release before starting new
+processes. `flask --app bigbucks db current` shows the applied and head
+revisions. `/readyz` returns 503 until the database is at head, so load
+balancers keep traffic away from a mis-migrated release.
 
-This command deletes existing data. Run it only for a new installation or an
-intentional reset.
+The `0001` migration replaces the prototype schema; there is no data migration
+from the old SQLite file.
 
-## Run with Gunicorn
+## Health
 
-```bash
-gunicorn 'bigbucks:create_app()' --bind 127.0.0.1:8000 --workers 2
-```
+- `GET /healthz`: liveness.
+- `GET /readyz`: database reachable and migrations current.
 
-Bind to localhost and terminate HTTPS in the reverse proxy. Two workers are a
-reasonable starting point for a small class. SQLite is appropriate for this
-scale; if many classes share one write-heavy deployment, move the same ledger
-operations behind a client/server database.
+## Backups
 
-## Back up data
-
-Back up the SQLite database file while the application is stopped or use a
-SQLite-aware backup method. Test restoration by copying the backup to a
-temporary path and starting the application with `BIGBUCKS_DATABASE` pointed at
-that copy.
-
-## Upgrade
-
-1. Back up the database.
-2. Install the new code and dependencies.
-3. Rebuild the frontend with `npm --prefix frontend ci && npm --prefix frontend run build`.
-4. Run the automated checks in a staging environment when possible.
-5. Restart the application.
-
-Startup migrations are additive: they currently add the login-throttle table
-and query indexes to older databases. They do not rebuild old tables to add
-every newer `CHECK` constraint. For a teaching deployment, the cleanest schema
-upgrade is to back up data, recreate the database with `init-db`, and recreate
-class accounts. Do not run that destructive path without confirming that the
-data is disposable or separately migrated.
-
-## Operate safely
-
-- Keep demo users disabled.
-- Rotate `SECRET_KEY` only when session invalidation is acceptable.
-- Keep the host, Python packages, and reverse proxy updated.
-- Restrict access to the SQLite file and backups.
-- Do not use BigBucks for real money or client financial data.
+Use your Postgres provider's point-in-time recovery or `pg_dump`. Ledger rows
+are the source of truth; caches (`quote_cache`, `price_bars`, `instruments`)
+can be discarded.
