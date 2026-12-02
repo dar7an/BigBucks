@@ -1,0 +1,170 @@
+import {useMemo, useState} from 'react';
+import {cents, shortDate} from '../lib/format';
+
+export type LineChartPoint = {date: string; values: (number | null)[]};
+
+type LineChartProps = {
+  points: LineChartPoint[];
+  seriesNames: string[];
+  ariaLabel: string;
+  dashedSeries?: number[];
+  valueFormatter?: (value: number | null) => string;
+};
+
+const width = 720;
+const height = 280;
+const margin = {top: 18, right: 14, bottom: 34, left: 66};
+const innerWidth = width - margin.left - margin.right;
+const innerHeight = height - margin.top - margin.bottom;
+
+export function LineChart({points, seriesNames, ariaLabel, dashedSeries = [], valueFormatter = cents}: LineChartProps) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+
+  const model = useMemo(() => {
+    const values = points.flatMap(point => point.values.filter((value): value is number => value !== null));
+    if (!points.length || !values.length) return null;
+    let min = Math.min(...values);
+    let max = Math.max(...values);
+    if (min === max) {
+      const pad = Math.max(100, Math.abs(min) * 0.02);
+      min -= pad;
+      max += pad;
+    } else {
+      const pad = (max - min) * 0.06;
+      min -= pad;
+      max += pad;
+    }
+    const x = (index: number) =>
+      margin.left + (points.length === 1 ? innerWidth / 2 : (index / (points.length - 1)) * innerWidth);
+    const y = (value: number) => margin.top + (1 - (value - min) / (max - min)) * innerHeight;
+    const paths = seriesNames.map((_, seriesIndex) => {
+      if (points.length === 1) {
+        const value = points[0].values[seriesIndex];
+        return value === null
+          ? ''
+          : `M${margin.left} ${y(value).toFixed(2)}L${width - margin.right} ${y(value).toFixed(2)}`;
+      }
+      let path = '';
+      let open = false;
+      points.forEach((point, index) => {
+        const value = point.values[seriesIndex];
+        if (value === null) {
+          open = false;
+          return;
+        }
+        path += `${open ? 'L' : 'M'}${x(index).toFixed(2)} ${y(value).toFixed(2)}`;
+        open = true;
+      });
+      return path;
+    });
+    const ticks = Array.from({length: 5}, (_, index) => {
+      const ratio = index / 4;
+      return {y: margin.top + ratio * innerHeight, value: max - ratio * (max - min)};
+    });
+    return {min, max, x, y, paths, ticks};
+  }, [points, seriesNames]);
+
+  if (!model) {
+    return (
+      <div className="chart-empty" role="status">
+        No chart data is available.
+      </div>
+    );
+  }
+
+  const hoverPoint = hoverIndex === null ? null : points[hoverIndex];
+  const labelIndexes = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].filter(
+    index => index >= 0,
+  );
+
+  function updateHover(clientX: number, currentTarget: SVGSVGElement) {
+    const rect = currentTarget.getBoundingClientRect();
+    const ratio = (clientX - rect.left) / rect.width;
+    const xPixels = ratio * width;
+    const raw = ((xPixels - margin.left) / innerWidth) * (points.length - 1);
+    setHoverIndex(Math.max(0, Math.min(points.length - 1, Math.round(raw))));
+  }
+
+  return (
+    <figure className="chart-frame">
+      <svg
+        className="line-chart"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={ariaLabel}
+        onPointerMove={event => updateHover(event.clientX, event.currentTarget)}
+        onPointerLeave={() => setHoverIndex(null)}
+      >
+        {model.ticks.map((tick, index) => (
+          <g key={index}>
+            <line className="chart-grid" x1={margin.left} x2={width - margin.right} y1={tick.y} y2={tick.y} />
+            <text className="chart-tick" x={margin.left - 8} y={tick.y + 4} textAnchor="end">
+              {valueFormatter(tick.value)}
+            </text>
+          </g>
+        ))}
+        <line className="chart-baseline" x1={margin.left} x2={width - margin.right} y1={height - margin.bottom} y2={height - margin.bottom} />
+        {model.paths.map((path, index) => (
+          <path
+            key={seriesNames[index]}
+            className={`chart-series chart-series-${index} ${dashedSeries.includes(index) ? 'chart-series-dashed' : ''}`}
+            d={path}
+          />
+        ))}
+        {labelIndexes.map(index => (
+          <text key={points[index].date} className="chart-date" x={model.x(index)} y={height - 10} textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}>
+            {shortDate(points[index].date)}
+          </text>
+        ))}
+        {hoverPoint && hoverIndex !== null && (
+          <g className="chart-hover">
+            <line x1={model.x(hoverIndex)} x2={model.x(hoverIndex)} y1={margin.top} y2={height - margin.bottom} />
+            {hoverPoint.values.map((value, seriesIndex) =>
+              value === null ? null : (
+                <circle key={seriesNames[seriesIndex]} cx={model.x(hoverIndex)} cy={model.y(value)} r="3" className={`chart-hover-point chart-series-${seriesIndex}`} />
+              ),
+            )}
+            <text x={Math.min(width - 190, Math.max(margin.left + 4, model.x(hoverIndex) + 8))} y={margin.top + 5}>
+              {shortDate(hoverPoint.date)}
+            </text>
+            {hoverPoint.values.map((value, seriesIndex) => (
+              <text key={seriesNames[seriesIndex]} x={Math.min(width - 190, Math.max(margin.left + 4, model.x(hoverIndex) + 8))} y={margin.top + 21 + seriesIndex * 15}>
+                {seriesNames[seriesIndex]} {valueFormatter(value)}
+              </text>
+            ))}
+          </g>
+        )}
+      </svg>
+      {seriesNames.length > 1 && (
+        <figcaption className="chart-legend">
+          {seriesNames.map((name, index) => (
+            <span key={name} className={dashedSeries.includes(index) ? 'legend-dashed' : ''}>
+              {name}
+            </span>
+          ))}
+        </figcaption>
+      )}
+      <table className="sr-only">
+        <caption>{ariaLabel}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            {seriesNames.map(name => (
+              <th scope="col" key={name}>{name}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {points.map(point => (
+            <tr key={point.date}>
+              <th scope="row">{point.date}</th>
+              {point.values.map((value, index) => (
+                <td key={seriesNames[index]}>{valueFormatter(value)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}
