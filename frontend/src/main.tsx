@@ -1,23 +1,16 @@
-import '@astryxdesign/core/reset.css';
-import '@astryxdesign/core/astryx.css';
-import '@fontsource/dm-sans/400.css';
-import '@fontsource/dm-sans/500.css';
-import '@fontsource/dm-sans/600.css';
-import '@fontsource/dm-sans/700.css';
+import '@fontsource/geist/latin-400.css';
+import '@fontsource/geist/latin-500.css';
+import '@fontsource/geist/latin-600.css';
+import '@fontsource/geist-mono/latin-400.css';
+import '@fontsource/geist-mono/latin-500.css';
+import '@fontsource/geist-mono/latin-600.css';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Theme} from '@astryxdesign/core/theme';
-import {ToastViewport} from '@astryxdesign/core/Toast';
-import {themes, defaultThemeSlug} from './astryx-themes';
 import App from './App';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Theme theme={themes[defaultThemeSlug]}>
-      <ToastViewport position="bottomEnd" maxVisible={3}>
-        <App />
-      </ToastViewport>
-    </Theme>
+    <App />
   </StrictMode>,
 );

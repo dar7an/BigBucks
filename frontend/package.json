@@ -1,5 +1,5 @@
 {
-  "name": "bigbucks-astryx",
+  "name": "bigbucks-frontend",
   "private": true,
   "version": "2.0.0",
   "type": "module",
@@ -10,17 +10,15 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@astryxdesign/core": "0.7.17",
-    "@astryxdesign/theme-matcha": "0.7.17",
-    "@fontsource/dm-sans": "5.3.0",
-    "@stylexjs/stylex": "0.19.2",
+    "@fontsource/geist": "^5.3.0",
+    "@fontsource/geist-mono": "^5.3.0",
+    "@ui-sdk/core": "^0.1.0-beta.23",
+    "@ui-sdk/react": "^0.1.0-beta.23",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.3",
-    "recharts": "3.11.2"
+    "react-router": "8.5.3"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "0.7.17",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
