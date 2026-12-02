@@ -1,4 +1,8 @@
+import threading
+from datetime import timedelta
+
 from conftest import PASSWORD, register
+from sqlalchemy import select
 
 
 def test_register_creates_deposit_and_session(client):
@@ -113,3 +117,90 @@ def test_csrf_enforced(app, tmp_path):
         headers={"X-CSRFToken": token},
     )
     assert r.status_code == 201
+
+
+def test_registration_rejects_control_characters_in_email(client):
+    assert register(client, email="ada\x00@example.com").status_code == 400
+
+
+def test_expired_server_session_is_rejected(app, client, user):
+    with client.session_transaction() as flask_session:
+        sid = flask_session["sid"]
+    with app.test_request_context():
+        from bigbucks.auth import token_hash
+        from bigbucks.db import get_session
+        from bigbucks.models import UserSession, utcnow
+
+        record = get_session().scalar(
+            select(UserSession).where(UserSession.token_hash == token_hash(sid))
+        )
+        record.expires_at = utcnow() - timedelta(seconds=1)
+        get_session().commit()
+    assert client.get("/api/v2/auth/me").json["user"] is None
+
+
+def test_only_latest_password_reset_token_is_valid(app, client, user, monkeypatch):
+    from bigbucks import mailer
+
+    sent = []
+    app.config["MAIL_BACKEND"] = "smtp"
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append(body))
+    assert (
+        client.post("/api/v2/auth/password-reset", json={"email": "ada@example.com"}).status_code
+        == 202
+    )
+    assert (
+        client.post("/api/v2/auth/password-reset", json={"email": "ada@example.com"}).status_code
+        == 202
+    )
+    assert len(sent) == 2
+    first = sent[0].split("token=")[1].split()[0]
+    second = sent[1].split("token=")[1].split()[0]
+    stale = client.post(
+        "/api/v2/auth/password-reset/confirm", json={"token": first, "password": "brand-new-pass"}
+    )
+    assert stale.status_code == 400
+    current = client.post(
+        "/api/v2/auth/password-reset/confirm", json={"token": second, "password": "brand-new-pass"}
+    )
+    assert current.status_code == 200
+
+
+def test_concurrent_password_reset_confirm_consumes_once(app, client, user, monkeypatch):
+    from bigbucks import mailer
+
+    sent = []
+    app.config["MAIL_BACKEND"] = "smtp"
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append(body))
+    assert (
+        client.post("/api/v2/auth/password-reset", json={"email": "ada@example.com"}).status_code
+        == 202
+    )
+    token = sent[0].split("token=")[1].split()[0]
+    barrier = threading.Barrier(3)
+    responses = []
+
+    def worker():
+        threaded = app.test_client()
+        barrier.wait()
+        response = threaded.post(
+            "/api/v2/auth/password-reset/confirm",
+            json={"token": token, "password": "brand-new-pass"},
+        )
+        responses.append(response.status_code)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    barrier.wait()
+    for thread in threads:
+        thread.join()
+    assert sorted(responses) == [200, 400]
+
+
+def test_registration_rejects_delete_control_in_display_name(client):
+    r = client.post(
+        "/api/v2/auth/register",
+        json={"email": "del@example.com", "password": PASSWORD, "display_name": "bad\x7fname"},
+    )
+    assert r.status_code == 400

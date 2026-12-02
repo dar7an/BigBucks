@@ -29,8 +29,18 @@ def _round_div(numerator: int, denominator: int) -> int:
 
 
 def notional_cents(quantity_micros: int, price_cents: int) -> int:
-    """Cash value of a quantity at a per-share price, rounded half-up to the cent."""
+    """Displayed value of a quantity at a per-share price, rounded half-up to the cent."""
     return _round_div(quantity_micros * price_cents, MICROS_PER_SHARE)
+
+
+def buy_notional_cents(quantity_micros: int, price_cents: int) -> int:
+    """Cash charged for a buy, rounded up so a fill never undercharges."""
+    return -((-quantity_micros * price_cents) // MICROS_PER_SHARE)
+
+
+def sell_notional_cents(quantity_micros: int, price_cents: int) -> int:
+    """Cash credited for a sell, rounded down so a fill never overpays."""
+    return quantity_micros * price_cents // MICROS_PER_SHARE
 
 
 def quantity_for_amount(amount_cents: int, price_cents: int) -> int:

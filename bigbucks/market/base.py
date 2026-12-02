@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import functools
+import threading
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -22,6 +25,19 @@ class ProviderUnavailable(MarketDataError):
 
 class UnknownSymbol(MarketDataError):
     """The provider does not recognize the ticker."""
+
+
+def guard_provider_response[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+    """Convert malformed vendor payload shape/type errors into a safe provider failure."""
+
+    @functools.wraps(fn)
+    def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return fn(*args, **kwargs)
+        except (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError) as exc:
+            raise ProviderUnavailable("Market data provider returned an invalid response.") from exc
+
+    return wrapped
 
 
 @dataclass(frozen=True)
@@ -90,10 +106,35 @@ class MarketDataProvider(ABC):
 
 
 class HttpProvider(MarketDataProvider):
-    def __init__(self, timeout: float = 4.0, session: requests.Session | None = None):
+    def __init__(
+        self,
+        timeout: float = 4.0,
+        session: requests.Session | None = None,
+        headers: dict[str, str] | None = None,
+    ):
         self.timeout = timeout
-        self.http = session or requests.Session()
-        self.http.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+        self._injected_session = session
+        self._headers = headers or {}
+        self._local = threading.local()
+        if session is not None:
+            session.headers.update(
+                {"User-Agent": USER_AGENT, "Accept": "application/json", **self._headers}
+            )
+
+    def _session_headers(self) -> dict[str, str]:
+        return {"User-Agent": USER_AGENT, "Accept": "application/json", **self._headers}
+
+    @property
+    def http(self) -> requests.Session:
+        """One session per worker thread; requests.Session is not thread-safe."""
+        if self._injected_session is not None:
+            return self._injected_session
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = requests.Session()
+            session.headers.update(self._session_headers())
+            self._local.session = session
+        return session
 
     def get_json(self, url: str, params: dict[str, Any] | None = None, **kwargs: Any) -> Any:
         try:

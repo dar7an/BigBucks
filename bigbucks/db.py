@@ -11,7 +11,10 @@ import click
 from flask import Flask, current_app, g
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+
+from .config import normalize_database_url
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
@@ -19,12 +22,7 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 def database_url(app: Flask) -> str:
     url = str(app.config.get("DATABASE_URL") or "")
     if url:
-        # Accept Heroku/Render-style URLs and pin the psycopg 3 driver.
-        if url.startswith("postgres://"):
-            url = "postgresql://" + url[len("postgres://") :]
-        if url.startswith("postgresql://"):
-            url = "postgresql+psycopg://" + url[len("postgresql://") :]
-        return url
+        return normalize_database_url(url)
     path = Path(app.instance_path) / "bigbucks.db"
     path.parent.mkdir(parents=True, exist_ok=True)
     return f"sqlite:///{path}"
@@ -33,8 +31,8 @@ def database_url(app: Flask) -> str:
 def build_engine(url: str) -> Engine:
     parsed = make_url(url)
     if parsed.get_backend_name() != "sqlite":
-        return create_engine(url, pool_pre_ping=True, future=True)
-    engine = create_engine(url, connect_args={"timeout": 15}, future=True)
+        return create_engine(url, pool_pre_ping=True, hide_parameters=True, future=True)
+    engine = create_engine(url, connect_args={"timeout": 15}, hide_parameters=True, future=True)
 
     @event.listens_for(engine, "connect")
     def _sqlite_connect(dbapi_conn: Any, _record: Any) -> None:
@@ -59,10 +57,37 @@ def get_engine() -> Engine:
     return current_app.extensions["bigbucks_engine"]
 
 
+@event.listens_for(Session, "before_flush")
+def _mark_uncommitted_writes(session: Session, _flush_context: Any, _instances: Any) -> None:
+    if session.new or session.dirty or session.deleted:
+        session.info["bigbucks_uncommitted_writes"] = True
+
+
+@event.listens_for(Session, "after_commit")
+def _clear_writes_after_commit(session: Session) -> None:
+    session.info.pop("bigbucks_uncommitted_writes", None)
+
+
+@event.listens_for(Session, "after_rollback")
+def _clear_writes_after_rollback(session: Session) -> None:
+    session.info.pop("bigbucks_uncommitted_writes", None)
+
+
 def get_session() -> Session:
     if "db_session" not in g:
         g.db_session = current_app.extensions["bigbucks_sessionmaker"]()
     return g.db_session
+
+
+def require_clean_session(session: Session, operation: str) -> None:
+    """Fail instead of committing or rolling back work owned by another operation."""
+    if (
+        session.new
+        or session.dirty
+        or session.deleted
+        or session.info.get("bigbucks_uncommitted_writes")
+    ):
+        raise RuntimeError(f"{operation} requires a session without uncommitted work")
 
 
 def close_session(_exc: BaseException | None = None) -> None:
@@ -75,8 +100,7 @@ def close_session(_exc: BaseException | None = None) -> None:
 def transaction() -> Iterator[Session]:
     """Run one unit of work; commit on success, roll back on any error."""
     session = get_session()
-    if session.in_transaction():
-        session.commit()
+    require_clean_session(session, "transaction()")
     try:
         yield session
         session.commit()
@@ -108,14 +132,21 @@ def upgrade_database(app: Flask, revision: str = "head") -> None:
 
 
 def migration_status(app: Flask) -> tuple[str | None, str | None]:
-    """Return (current, head) revision identifiers."""
-    from alembic.runtime.migration import MigrationContext
+    """Return (current, head) revision identifiers without noisy Alembic runtime logs."""
     from alembic.script import ScriptDirectory
 
-    script = ScriptDirectory.from_config(alembic_config(database_url(app)))
+    head = app.extensions.get("bigbucks_migration_head")
+    if head is None:
+        script = ScriptDirectory.from_config(alembic_config(database_url(app)))
+        head = script.get_current_head()
+        app.extensions["bigbucks_migration_head"] = head
     with app.extensions["bigbucks_engine"].connect() as connection:
-        current = MigrationContext.configure(connection).get_current_revision()
-    return current, script.get_current_head()
+        try:
+            current = connection.scalar(text("SELECT version_num FROM alembic_version"))
+        except SQLAlchemyError:
+            connection.rollback()
+            current = None
+    return current, head
 
 
 def ping() -> None:

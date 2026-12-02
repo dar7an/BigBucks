@@ -11,17 +11,19 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .db import get_session
+from .db import get_session, require_clean_session
 from .market import MarketDataError
 from .market.service import Quote, get_bars, get_quote
 from .models import Instrument, LedgerEntry, Position, User
 from .money import (
     MAX_ORDER_CENTS,
     average_cost_cents,
+    buy_notional_cents,
     micros_to_str,
     notional_cents,
     proportional_cents,
     quantity_for_amount,
+    sell_notional_cents,
 )
 
 IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9_.:\-]{8,64}$")
@@ -108,8 +110,7 @@ def place_order(user_id: int, order: OrderRequest, quote: Quote) -> tuple[Ledger
     Cash, the ledger row, and the position change commit in one transaction.
     """
     session = get_session()
-    if session.in_transaction():
-        session.commit()
+    require_clean_session(session, "place_order")
     try:
         user = _lock_user(session, user_id)
         existing = find_idempotent(user_id, order.idempotency_key)
@@ -156,7 +157,9 @@ def _fill(session: Session, user: User, order: OrderRequest, quote: Quote) -> Le
         qty = quantity_for_amount(order.amount_cents, price)
         if qty <= 0:
             raise InvalidOrder("That amount is too small to buy any fraction of a share.")
-    notional = notional_cents(qty, price)
+    notional = (
+        buy_notional_cents(qty, price) if order.side == "buy" else sell_notional_cents(qty, price)
+    )
     if notional <= 0:
         raise InvalidOrder("Order value must be at least $0.01.")
     if notional > MAX_ORDER_CENTS:
@@ -371,8 +374,7 @@ def portfolio(user: User) -> dict[str, Any]:
 def reset_portfolio(user_id: int, starting_cash_cents: int) -> User:
     """Start a new portfolio epoch. History rows stay; the new epoch starts with one deposit."""
     session = get_session()
-    if session.in_transaction():
-        session.commit()
+    require_clean_session(session, "reset_portfolio")
     try:
         user = _lock_user(session, user_id)
         session.execute(delete(Position).where(Position.user_id == user.id))

@@ -17,7 +17,12 @@ def normalize_email(raw: object) -> str:
 
 
 def valid_email(email: str) -> bool:
-    return len(email) <= MAX_EMAIL_LENGTH and EMAIL_RE.fullmatch(email) is not None
+    has_controls = any(ord(ch) < 32 or ord(ch) == 127 for ch in email)
+    return (
+        len(email) <= MAX_EMAIL_LENGTH
+        and not has_controls
+        and EMAIL_RE.fullmatch(email) is not None
+    )
 
 
 def normalize_ticker(raw: object) -> str:
@@ -39,6 +44,6 @@ def password_error(password: str) -> str | None:
 def display_name_error(name: str) -> str | None:
     if len(name) > MAX_DISPLAY_NAME_LENGTH:
         return f"Display names must be at most {MAX_DISPLAY_NAME_LENGTH} characters."
-    if any(ord(ch) < 32 for ch in name):
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
         return "Display names cannot contain control characters."
     return None

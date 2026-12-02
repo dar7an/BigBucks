@@ -5,7 +5,7 @@ Production display rights require an appropriate Alpha Vantage commercial/premiu
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,7 @@ from .base import (
     ProviderUnavailable,
     SearchResult,
     UnknownSymbol,
+    guard_provider_response,
 )
 
 BASE_URL = "https://www.alphavantage.co/query"
@@ -55,6 +56,7 @@ class AlphaVantageProvider(HttpProvider):
             raise UnknownSymbol("That symbol was not found.")
         return payload
 
+    @guard_provider_response
     def quote(self, ticker: str) -> ProviderQuote:
         data = self._get({"function": "GLOBAL_QUOTE", "symbol": ticker}).get("Global Quote") or {}
         if not data:
@@ -66,18 +68,25 @@ class AlphaVantageProvider(HttpProvider):
             day = None
         if price is None or day is None:
             raise ProviderUnavailable(f"No current price for {ticker}.")
+        now_ny = datetime.now(NEW_YORK)
+        as_of = (
+            datetime.now(UTC)
+            if day == now_ny.date()
+            else datetime.combine(day, time(16, 0), NEW_YORK)
+        )
         return ProviderQuote(
-            ticker=ticker,
+            ticker=str(data.get("01. symbol") or ticker).upper(),
             price_cents=price,
             previous_close_cents=_cents(data.get("08. previous close")),
             currency="USD",
             market_state="unknown",
-            as_of=datetime.combine(day, time(16, 0), NEW_YORK),
+            as_of=as_of,
             source=self.name,
         )
 
+    @guard_provider_response
     def daily_bars(self, ticker: str, start: date) -> list[ProviderBar]:
-        compact = start >= date.today() - timedelta(days=130)
+        compact = start >= datetime.now(UTC).date() - timedelta(days=130)
         data = self._get(
             {
                 "function": "TIME_SERIES_DAILY",
@@ -111,6 +120,7 @@ class AlphaVantageProvider(HttpProvider):
         bars.sort(key=lambda b: b.date)
         return bars
 
+    @guard_provider_response
     def search(self, query: str) -> list[SearchResult]:
         data = self._get({"function": "SYMBOL_SEARCH", "keywords": query})
         return [

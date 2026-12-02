@@ -18,6 +18,7 @@ from .base import (
     ProviderUnavailable,
     SearchResult,
     UnknownSymbol,
+    guard_provider_response,
 )
 
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
@@ -54,13 +55,16 @@ class YahooDevProvider(HttpProvider):
         chart = (payload or {}).get("chart") or {}
         error = chart.get("error")
         results = chart.get("result") or []
-        if error or not results:
-            code = (error or {}).get("code", "")
-            if code == "Not Found" or not results:
+        if error:
+            code = error.get("code", "")
+            if code == "Not Found":
                 raise UnknownSymbol(f"{ticker} was not found.")
             raise ProviderUnavailable("Market data is temporarily unavailable.")
+        if not results:
+            raise UnknownSymbol(f"{ticker} was not found.")
         return results[0]
 
+    @guard_provider_response
     def quote(self, ticker: str) -> ProviderQuote:
         result = self._chart(ticker, {"range": "1d", "interval": "1d"})
         meta = result.get("meta") or {}
@@ -69,7 +73,7 @@ class YahooDevProvider(HttpProvider):
         if price is None or not isinstance(market_time, int | float):
             raise ProviderUnavailable(f"No current price for {ticker}.")
         return ProviderQuote(
-            ticker=ticker,
+            ticker=str(meta.get("symbol") or ticker).upper(),
             price_cents=price,
             previous_close_cents=_cents(
                 meta.get("chartPreviousClose") or meta.get("previousClose")
@@ -83,6 +87,7 @@ class YahooDevProvider(HttpProvider):
             instrument_type=meta.get("instrumentType"),
         )
 
+    @guard_provider_response
     def daily_bars(self, ticker: str, start: date) -> list[ProviderBar]:
         period1 = int(datetime(start.year, start.month, start.day, tzinfo=UTC).timestamp())
         period2 = int((datetime.now(UTC) + timedelta(days=1)).timestamp())
@@ -101,7 +106,6 @@ class YahooDevProvider(HttpProvider):
         stamps = result.get("timestamp") or []
         indicators = result.get("indicators") or {}
         quote = (indicators.get("quote") or [{}])[0]
-        adj = (indicators.get("adjclose") or [{}])[0].get("adjclose") or []
         bars: dict[date, ProviderBar] = {}
         for i, stamp in enumerate(stamps):
             close = _cents(_at(quote.get("close"), i))
@@ -116,11 +120,13 @@ class YahooDevProvider(HttpProvider):
                 high_cents=_cents(_at(quote.get("high"), i)),
                 low_cents=_cents(_at(quote.get("low"), i)),
                 close_cents=close,
-                adj_close_cents=_cents(_at(adj, i)) or close,
+                # Positions do not receive corporate-action adjustments, so compare raw closes.
+                adj_close_cents=close,
                 volume=max(0, int(_at(quote.get("volume"), i) or 0)),
             )
         return [bars[d] for d in sorted(bars)]
 
+    @guard_provider_response
     def search(self, query: str) -> list[SearchResult]:
         payload = self.get_json(
             SEARCH_URL,
