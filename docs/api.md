@@ -6,7 +6,7 @@ Quantities are decimal strings (`quantity`, up to 6 places) plus integer
 8601 strings. Error responses are:
 
 ```json
-{"error": "human-readable message", "code": "machine_readable_code"}
+{"error": "human-readable message", "code": "machine_readable_code", "field": "optional_input_field"}
 ```
 
 Authentication uses an HTTP-only session cookie. Every state-changing request
@@ -97,12 +97,13 @@ Each portfolio position has:
   "weight_pct": 100.0,
   "price_as_of": "2026-01-02T21:00:00+00:00",
   "price_source": "twelvedata",
-  "stale": false
+  "stale": false,
+  "corporate_action_frozen": false
 }
 ```
 
 When a quote is unavailable, price fields are `null`, market value falls back
-to cost, unrealized P&L is `null`, day P&L is 0, and `stale` is true.
+to cost, unrealized P&L is `null`, day P&L is 0, and `stale` is true. `corporate_action_frozen` is true when a possible split or reverse split makes the stored quantity unreliable; such positions cannot be traded or currently valued until the freeze is resolved.
 
 ### `GET /portfolio/history?range=1m|3m|1y|all`
 
@@ -280,9 +281,9 @@ session-close/end-of-day/synthetic data). If unavailable they return 503
 `unsupported_instrument`, `insufficient_cash`, or `insufficient_shares`; and
 429 `rate_limited` with `Retry-After`.
 
-## Activity and account
+## Ledger and account
 
-These routes require a signed-in user.
+The canonical domain term is **ledger**. The HTTP route remains `/activity` for API compatibility. These routes require a signed-in user.
 
 | Method | Path | Body/query | Success response |
 |---|---|---|---|
@@ -295,7 +296,7 @@ These routes require a signed-in user.
 | GET | `/account/export` | — | JSON attachment `{user, cash_cents, portfolio_epoch, positions, ledger}` |
 | DELETE | `/account` | `{current_password}` | 200 `{ok: true}` after deleting the account |
 
-Activity `entries` use the same object shape as an order, except that cached instrument
+Ledger `entries` use the same object shape as an order, except that cached instrument
 names are populated when available. They are newest-first and only include the current
 portfolio epoch. CSV columns are `id`, `created_at`,
 `kind`, `ticker`, `quantity`, `price`, `amount`, `cash_after`, `realized_pnl`,
@@ -308,8 +309,7 @@ creates a new deposit. Old ledger rows remain visible only in the full account
 export, whose ledger entries additionally contain `epoch`. Positions in the
 export contain `ticker`, `quantity`, `quantity_micros`, and `cost_cents`.
 
-Account email/password/delete operations return 403 `invalid_password` when
-`current_password` is wrong. Password change keeps the current session and
+Account email/password/delete operations return 403 `incorrect_password` with `field: "current_password"` when `current_password` is wrong. Validation failures use stable codes such as `invalid_email`, `invalid_password`, `invalid_display_name`, and `invalid_starting_cash`, with `field` naming the input where applicable. Password change keeps the current session and
 revokes all others.
 
 ## Operational

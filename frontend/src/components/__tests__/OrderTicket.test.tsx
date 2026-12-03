@@ -16,7 +16,6 @@ function makeQuote(overrides: Partial<Quote> = {}): Quote {
     source: 'fixture',
     as_of: '2026-01-02T15:00:00Z',
     fetched_at: '2026-01-02T15:00:01Z',
-    delayed: false,
     stale: false,
     latency: 'unknown',
     time_basis: 'provider_timestamp',
@@ -40,6 +39,7 @@ function makePosition(quantityMicros: number): Position {
     price_as_of: '2026-01-02T15:00:00Z',
     price_source: 'fixture',
     stale: false,
+    corporate_action_frozen: false,
   };
 }
 
@@ -98,6 +98,14 @@ describe('OrderTicket estimation', () => {
     renderTicket({quote: makeQuote({stale: true})});
 
     expect(screen.getByRole('alert')).toHaveTextContent('This quote is stale. Order entry is unavailable until fresh market data returns.');
+    expect(screen.getByLabelText('Shares')).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Review order'})).toBeDisabled();
+  });
+
+  test('announces a corporate-action freeze and disables order entry controls', () => {
+    renderTicket({position: {...makePosition(1_000_000), corporate_action_frozen: true}});
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Trading is frozen because a possible corporate action makes this position quantity unreliable.');
     expect(screen.getByLabelText('Shares')).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Review order'})).toBeDisabled();
   });

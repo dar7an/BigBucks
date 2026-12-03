@@ -1,14 +1,12 @@
 import {useCallback, useMemo} from 'react';
 import {Link, useSearchParams} from 'react-router';
-import {api} from '../api';
+import {api, isActivityFilter, type ActivityFilter} from '../api';
 import {Button} from '../components/Button';
 import {Segmented} from '../components/Segmented';
 import {TableScroll} from '../components/TableScroll';
 import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader} from '../components/States';
 import {cents, dateTime, quantity, signedCents, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
-
-type ActivityFilter = 'all' | 'buy' | 'sell' | 'deposit';
 
 const filterOptions = [
   {value: 'all', label: 'All'},
@@ -20,7 +18,8 @@ const filterOptions = [
 export function ActivityPage() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page') || '1') || 1);
-  const filter = (params.get('type') || 'all') as ActivityFilter;
+  const requestedFilter = params.get('type') || 'all';
+  const filter = isActivityFilter(requestedFilter) ? requestedFilter : 'all';
   const loader = useCallback(() => api.activity(page, filter), [page, filter]);
   const activityQuery = useApiData(loader);
   const entries = useMemo(() => activityQuery.data?.entries ?? [], [activityQuery.data]);

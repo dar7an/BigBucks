@@ -141,6 +141,8 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
 
   const validation = quantityMicros ? validateOrder({side, quantityMicros, estimatedCents, cashCents, position}) : '';
   const orderVerb = side === 'buy' ? 'Buy' : 'Sell';
+  const corporateActionFrozen = Boolean(position?.corporate_action_frozen);
+  const orderEntryDisabled = submitting || quote.stale || corporateActionFrozen;
 
   return (
     <section className="order-ticket" aria-labelledby="order-ticket-title">
@@ -150,6 +152,9 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
       </div>
       {quote.stale && (
         <FormMessage kind="error">This quote is stale. Order entry is unavailable until fresh market data returns.</FormMessage>
+      )}
+      {corporateActionFrozen && (
+        <FormMessage kind="error">Trading is frozen because a possible corporate action makes this position quantity unreliable.</FormMessage>
       )}
       <form onSubmit={onSubmit} noValidate>
         <div className="field-stack">
@@ -182,7 +187,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               inputMode="decimal"
               placeholder="0.000001"
               required
-              disabled={submitting || quote.stale}
+              disabled={orderEntryDisabled}
             />
           ) : (
             <TextField
@@ -193,7 +198,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               inputMode="decimal"
               placeholder="100.00"
               required
-              disabled={submitting || quote.stale}
+              disabled={orderEntryDisabled}
             />
           )}
         </div>
@@ -232,13 +237,13 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               <Button type="button" variant="secondary" onClick={() => setReviewing(false)} disabled={submitting}>
                 Edit
               </Button>
-              <Button type="submit" disabled={submitting || quote.stale || Boolean(validation)} pendingAnnouncement="Submitting order">
+              <Button type="submit" disabled={orderEntryDisabled || Boolean(validation)} pendingAnnouncement="Submitting order">
                 {submitting ? 'Submitting…' : `Submit ${side}`}
               </Button>
             </div>
           </div>
         ) : (
-          <Button type="submit" className="full-width" disabled={submitting || quote.stale}>
+          <Button type="submit" className="full-width" disabled={orderEntryDisabled}>
             Review order
           </Button>
         )}

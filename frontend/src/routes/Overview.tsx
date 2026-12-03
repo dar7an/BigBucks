@@ -158,7 +158,7 @@ export function OverviewPage() {
                   <tbody>
                     {portfolio.positions.map(position => (
                       <tr key={position.ticker}>
-                        <td><Link className="ticker-link" to={`/markets/${encodeURIComponent(position.ticker)}`}>{position.ticker}</Link>{position.stale && <span className="stale-marker">stale</span>}</td>
+                        <td><Link className="ticker-link" to={`/markets/${encodeURIComponent(position.ticker)}`}>{position.ticker}</Link>{position.corporate_action_frozen ? <span className="stale-marker">corporate-action freeze</span> : position.stale && <span className="stale-marker">stale</span>}</td>
                         <td className="muted-cell">{position.name || '—'}</td>
                         <td className="numeric">{quantity(position.quantity)}</td>
                         <td className="numeric">{cents(position.price_cents)}</td>

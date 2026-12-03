@@ -127,13 +127,18 @@ export function MarketDetailPage() {
               <section className="panel position-summary" aria-labelledby="your-position-title">
                 <h2 id="your-position-title">Your position</h2>
                 {market.position ? (
-                  <dl className="estimate-list">
+                  <>
+                    {market.position.corporate_action_frozen && (
+                      <p className="stale-note" role="status">Corporate-action freeze: valuation and trading are paused because this position quantity may be unreliable.</p>
+                    )}
+                    <dl className="estimate-list">
                     <div><dt>Shares</dt><dd>{quantity(market.position.quantity)}</dd></div>
                     <div><dt>Market value</dt><dd>{cents(market.position.market_value_cents)}</dd></div>
                     <div><dt>Average cost</dt><dd>{cents(market.position.avg_cost_cents)}</dd></div>
                     <div><dt>Unrealized</dt><dd className={tone(market.position.unrealized_pnl_cents)}>{signedCents(market.position.unrealized_pnl_cents)}</dd></div>
                     <div><dt>Day P&amp;L</dt><dd className={tone(market.position.day_pnl_cents)}>{signedCents(market.position.day_pnl_cents)}</dd></div>
-                  </dl>
+                    </dl>
+                  </>
                 ) : (
                   <p className="plain-state">No position in {market.instrument.ticker}.</p>
                 )}

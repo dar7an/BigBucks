@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 import {ApiError, api, setCsrfToken} from '../api';
+import {makeOrderResponse, makePortfolio, makeUser} from '../test/api-fixtures';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -39,7 +40,7 @@ describe('api client', () => {
   });
 
   test('requests v2 GET paths as same-origin JSON without a CSRF header', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePortfolio()));
 
     await api.portfolio();
 
@@ -61,9 +62,9 @@ describe('api client', () => {
   test('posts JSON with the current CSRF token and adopts replacement tokens from auth payloads', async () => {
     fetchMock.mockImplementation(input => {
       if (String(input) === '/api/v2/auth/login') {
-        return Promise.resolve(jsonResponse({user: {}, csrf_token: 'rotated-token'}));
+        return Promise.resolve(jsonResponse({user: makeUser(), csrf_token: 'rotated-token'}));
       }
-      return Promise.resolve(jsonResponse({order: {}, replayed: false}, 201));
+      return Promise.resolve(jsonResponse(makeOrderResponse(), 201));
     });
     const credentials = {email: 'ada@example.com', password: 'correct horse battery staple'};
     const order = {
@@ -123,7 +124,7 @@ describe('api client', () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({error: 'Your session expired. Refresh and try again.', code: 'csrf_failed'}, 403))
       .mockResolvedValueOnce(jsonResponse({user: null, csrf_token: 'fresh-token', password_reset_available: false}))
-      .mockResolvedValueOnce(jsonResponse({order: {}, replayed: false}, 201));
+      .mockResolvedValueOnce(jsonResponse(makeOrderResponse(), 201));
     const order = {
       ticker: 'ABC',
       side: 'buy' as const,

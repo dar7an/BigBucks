@@ -14,7 +14,8 @@ export function Segmented<T extends string>({label, value, onValueChange, option
       aria-label={label}
       value={value}
       onValueChange={next => {
-        if (next) onValueChange(next as T);
+        const selected = options.find(option => option.value === next)?.value;
+        if (selected !== undefined) onValueChange(selected);
       }}
       disabled={disabled}
     >
