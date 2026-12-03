@@ -75,7 +75,7 @@ export function OverviewPage() {
             </div>
             <div className="kpi">
               <span>Total P&amp;L</span>
-              <strong className={tone(portfolio.total_pnl_cents)}>
+              <strong className={`${tone(portfolio.total_pnl_cents)} kpi-total-value`}>
                 {signedCents(portfolio.total_pnl_cents)} <small>{signedPercent(portfolio.total_pnl_pct)}</small>
               </strong>
             </div>

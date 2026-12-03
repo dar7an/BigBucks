@@ -67,7 +67,7 @@ export function OverviewContentSkeleton() {
         {kpis.map(([label, value, small]) => (
           <div className="kpi" key={label}>
             <span className="skeleton-kpi-label">{label}</span>
-            <strong className="skeleton-kpi-value">{value}{small && <small>{small}</small>}</strong>
+            <strong className={`skeleton-kpi-value${label === 'Total P&L' ? ' kpi-total-value' : ''}`}>{value}{small && <small>{small}</small>}</strong>
           </div>
         ))}
       </div>

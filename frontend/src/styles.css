@@ -568,6 +568,14 @@ a.button {
   line-height: 1.1;
 }
 
+.kpi-total-value {
+  min-height: 2.2em;
+}
+
+.kpi-total-value small {
+  display: block;
+}
+
 .kpi small {
   font-size: 0.6875rem;
   font-weight: 500;
