@@ -18,7 +18,8 @@ The app refuses to start in production when any requirement is unmet (see
 The [`Dockerfile`](../Dockerfile) builds the frontend (`npm ci && npm run build`
 writes `bigbucks/static/app`), installs `requirements.txt`, and runs gunicorn on
 port 8000 as a non-root user with `BIGBUCKS_ENV=production`. The image must
-contain `bigbucks/static/app/index.html`; without it non-API routes return 503.
+contain a current `bigbucks/static/app/index.html`; without it non-API routes return 503,
+and a stale shell without the CSP nonce placeholder returns 500 until the frontend is rebuilt.
 
 ```bash
 docker build -t bigbucks .
