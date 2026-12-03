@@ -92,6 +92,15 @@ export function EmptyBlock({children, action}: {children: ReactNode; action?: Re
   );
 }
 
+export function FloatingError({error, onRetry}: {error: Error; onRetry?: () => void}) {
+  return (
+    <div className="floating-status floating-error" role="alert">
+      <span>{error.message}</span>
+      {onRetry && <button type="button" className="floating-status-action" onClick={onRetry}>Retry</button>}
+    </div>
+  );
+}
+
 export function StaleNote({children}: {children: ReactNode}) {
-  return <p className="stale-note" role="status">{children}</p>;
+  return <p className="floating-status floating-warning" role="status">{children}</p>;
 }

@@ -4,7 +4,7 @@ import {api, isActivityFilter, type ActivityFilter} from '../api';
 import {Button} from '../components/Button';
 import {Segmented} from '../components/Segmented';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, PageHeader} from '../components/States';
+import {EmptyBlock, ErrorBlock, FloatingError, PageHeader} from '../components/States';
 import {cents, dateTime, quantity, signedCents, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
 
@@ -49,7 +49,9 @@ export function ActivityPage() {
           <Segmented label="Ledger entry type" value={filterOptions.some(option => option.value === filter) ? filter : 'all'} onValueChange={value => updateParams({type: value, page: 1})} options={filterOptions} />
         </div>
         {activityQuery.loading && <div className="table-skeleton" role="status"><span className="sr-only">Loading ledger entries.</span></div>}
-        {activityQuery.error && <ErrorBlock error={activityQuery.error} onRetry={activityQuery.reload} />}
+        {activityQuery.error && (activityQuery.data
+          ? <FloatingError error={activityQuery.error} onRetry={activityQuery.reload} />
+          : <ErrorBlock error={activityQuery.error} onRetry={activityQuery.reload} />)}
         {activityQuery.refreshing && <p className="refresh-note" role="status">Updating ledger…</p>}
         {!activityQuery.loading && activityQuery.data && (
           <>

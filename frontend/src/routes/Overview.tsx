@@ -5,7 +5,7 @@ import {usePortfolio} from '../portfolio';
 import {LineChart} from '../components/LineChart';
 import {Segmented} from '../components/Segmented';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, OverviewContentSkeleton, PageHeader, StaleNote} from '../components/States';
+import {EmptyBlock, ErrorBlock, FloatingError, OverviewContentSkeleton, PageHeader, StaleNote} from '../components/States';
 import {cents, dateTime, percent, quantity, signedCents, signedPercent, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
 
@@ -57,7 +57,7 @@ export function OverviewPage() {
       />
 
       {portfolioQuery.loading && <OverviewContentSkeleton />}
-      {portfolioQuery.error && <ErrorBlock error={portfolioQuery.error} onRetry={portfolioQuery.reload} />}
+      {portfolioQuery.error && !portfolio && <ErrorBlock error={portfolioQuery.error} onRetry={portfolioQuery.reload} />}
       {portfolio && (
         <>
           <section className="kpi-strip" aria-label="Portfolio summary">
@@ -79,8 +79,9 @@ export function OverviewPage() {
                 {signedCents(portfolio.total_pnl_cents)} <small>{signedPercent(portfolio.total_pnl_pct)}</small>
               </strong>
             </div>
+            {portfolioQuery.error && <FloatingError error={portfolioQuery.error} onRetry={portfolioQuery.reload} />}
+            {portfolio.stale && <StaleNote>Some prices are stale. Values are marked honestly and may not reflect the latest market.</StaleNote>}
           </section>
-          {portfolio.stale && <StaleNote>Some prices are stale. Values are marked honestly and may not reflect the latest market.</StaleNote>}
 
           <div className="overview-grid">
             <section className="panel chart-panel" aria-labelledby="performance-title">
@@ -101,7 +102,9 @@ export function OverviewPage() {
                 />
               </div>
               {historyQuery.loading && <div className="chart-skeleton" role="status"><span className="sr-only">Loading chart.</span></div>}
-              {historyQuery.error && <ErrorBlock error={historyQuery.error} onRetry={historyQuery.reload} />}
+              {historyQuery.error && (historyQuery.data
+                ? <FloatingError error={historyQuery.error} onRetry={historyQuery.reload} />
+                : <ErrorBlock error={historyQuery.error} onRetry={historyQuery.reload} />)}
               {historyQuery.refreshing && <p className="refresh-note" role="status">Updating chart…</p>}
               {!historyQuery.loading && historyQuery.data && (
                 <>

@@ -5,7 +5,7 @@ import {usePortfolio} from '../portfolio';
 import {LineChart} from '../components/LineChart';
 import {OrderTicket} from '../components/OrderTicket';
 import {Segmented} from '../components/Segmented';
-import {ErrorBlock, StaleNote} from '../components/States';
+import {ErrorBlock, FloatingError, StaleNote} from '../components/States';
 import {cents, dateTime, quantity, signedCents, signedPercent, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
 
@@ -59,7 +59,7 @@ export function MarketDetailPage() {
           <div className="market-skeleton-grid"><div className="chart-skeleton" /><div className="rail-skeleton" /></div>
         </div>
       )}
-      {marketQuery.error && (
+      {marketQuery.error && !market && (
         <div className="narrow-page">
           <p className="eyebrow">MARKETS</p>
           <ErrorBlock error={marketQuery.error} onRetry={marketQuery.reload} />
@@ -84,8 +84,8 @@ export function MarketDetailPage() {
                 {signedCents(market.quote.change_cents)} {signedPercent(market.quote.change_pct)}
               </span>
             </div>
+            {market.quote.stale && <StaleNote>This quote is stale. Order entry is unavailable until the provider returns fresh data.</StaleNote>}
           </header>
-          {market.quote.stale && <StaleNote>This quote is stale. Order entry is unavailable until the provider returns fresh data.</StaleNote>}
 
           <div className="market-grid">
             <div className="market-main">
@@ -102,6 +102,7 @@ export function MarketDetailPage() {
                     options={[{value: '1m', label: '1M'}, {value: '3m', label: '3M'}, {value: '1y', label: '1Y'}, {value: '5y', label: '5Y'}]}
                   />
                 </div>
+                {marketQuery.error && <FloatingError error={marketQuery.error} onRetry={marketQuery.reload} />}
                 {marketQuery.refreshing && <p className="refresh-note" role="status">Updating chart…</p>}
                 <LineChart points={chartPoints} seriesNames={[market.instrument.ticker]} ariaLabel={`${market.instrument.ticker} closing price history`} />
                 {market.series.stale && <StaleNote>Some historical prices are stale or unavailable.</StaleNote>}

@@ -12,7 +12,7 @@ import {
 } from '@ui-sdk/react/combobox';
 import {api} from '../api';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, PageHeader} from '../components/States';
+import {EmptyBlock, ErrorBlock, FloatingError, PageHeader} from '../components/States';
 import {useApiData, useDebouncedValue} from '../lib/use-api-data';
 
 export function MarketsPage() {
@@ -29,6 +29,7 @@ export function MarketsPage() {
   const loading = Boolean(debouncedQuery) && search.loading;
   const pending = Boolean(debouncedQuery) && (search.loading || search.refreshing);
   const attempted = Boolean(debouncedQuery) && !pending;
+  const hasRetainedSearchState = Boolean(search.data?.query);
 
   return (
     <>
@@ -86,10 +87,12 @@ export function MarketsPage() {
         </div>
         {pending && <p className="refresh-note" role="status">Updating results…</p>}
         {loading && !results.length && <div className="table-skeleton" role="status"><span className="sr-only">Searching.</span></div>}
-        {!loading && search.error && <ErrorBlock error={search.error} />}
+        {!loading && search.error && (hasRetainedSearchState
+          ? <FloatingError error={search.error} />
+          : <ErrorBlock error={search.error} />)}
         {!debouncedQuery && !search.error && <EmptyBlock>Type a ticker or company name to search supported symbols.</EmptyBlock>}
-        {!loading && !search.error && attempted && results.length === 0 && <EmptyBlock>No symbols match “{debouncedQuery}”.</EmptyBlock>}
-        {!loading && !search.error && results.length > 0 && (
+        {!loading && (!search.error || hasRetainedSearchState) && attempted && results.length === 0 && <EmptyBlock>No symbols match “{debouncedQuery}”.</EmptyBlock>}
+        {!loading && results.length > 0 && (
           <TableScroll label="Market search results table">
             <table className="responsive-table">
               <thead>

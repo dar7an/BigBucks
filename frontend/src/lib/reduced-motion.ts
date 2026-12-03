@@ -1,4 +1,5 @@
 const sheetSlots = new Set(['combobox-content', 'menu-content', 'select-content', 'popover-content', 'dialog-content', 'drawer-content']);
+const spatialKeyframeProperties = new Set(['translate', 'transform', 'scale', 'rotate', 'x', 'y']);
 const reducedSheetDurationMs = 120;
 let installed = false;
 
@@ -18,11 +19,43 @@ function dampenedOptions(options: number | KeyframeAnimationOptions | undefined)
   };
 }
 
+function nonspatialSheetKeyframes(keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
+  if (!keyframes) return keyframes;
+  if (Array.isArray(keyframes)) {
+    const finalSpatialValues = new Map<string, unknown>();
+    spatialKeyframeProperties.forEach(property => {
+      for (let index = keyframes.length - 1; index >= 0; index -= 1) {
+        const value = (keyframes[index] as Record<string, unknown>)[property];
+        if (value !== undefined) {
+          finalSpatialValues.set(property, value);
+          break;
+        }
+      }
+    });
+    return keyframes.map(frame => {
+      const copy = {...frame} as Record<string, unknown>;
+      finalSpatialValues.forEach((value, property) => {
+        copy[property] = value;
+      });
+      return copy as Keyframe;
+    });
+  }
+  const copy = {...keyframes} as Record<string, unknown>;
+  spatialKeyframeProperties.forEach(property => {
+    const value = copy[property];
+    if (Array.isArray(value) && value.length) {
+      copy[property] = value.map(() => value.at(-1));
+    }
+  });
+  return copy as PropertyIndexedKeyframes;
+}
+
 function dampenOpenSheetAnimations() {
   document.querySelectorAll('[data-presentation="sheet"]').forEach(element => {
     element.getAnimations().forEach(animation => {
       const effect = animation.effect;
       if (animation.playState === 'running' && effect instanceof KeyframeEffect) {
+        effect.setKeyframes(nonspatialSheetKeyframes(effect.getKeyframes() as Keyframe[]));
         effect.updateTiming({delay: 0, duration: reducedSheetDurationMs, endDelay: 0});
       }
     });
@@ -34,8 +67,8 @@ export function installReducedMotionWorkaround() {
   installed = true;
 
   // ui-sdk drives sheet movement with WAAPI, which prefers-reduced-motion CSS cannot reach.
-  // This intentionally narrow workaround touches only sheet-presented popups and clamps their
-  // existing spatial motion to a short, comprehensible duration while preserving finish events.
+  // This intentionally narrow workaround touches only sheet-presented popups. It removes spatial
+  // keyframes under reduced motion while retaining opacity/custom-property feedback and finish events.
   const originalAnimate = Element.prototype.animate;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -44,8 +77,12 @@ export function installReducedMotionWorkaround() {
     keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
     options?: number | KeyframeAnimationOptions,
   ) {
-    const nextOptions = reducedMotion.matches && isSheetMotionTarget(this) ? dampenedOptions(options) : options;
-    return originalAnimate.call(this, keyframes, nextOptions);
+    const sheetReducedMotion = reducedMotion.matches && isSheetMotionTarget(this);
+    return originalAnimate.call(
+      this,
+      sheetReducedMotion ? nonspatialSheetKeyframes(keyframes) : keyframes,
+      sheetReducedMotion ? dampenedOptions(options) : options,
+    );
   };
 
   reducedMotion.addEventListener('change', () => {

@@ -7,7 +7,7 @@ describe('installReducedMotionWorkaround', () => {
     document.body.innerHTML = '';
   });
 
-  test('clamps only ui-sdk sheet-presented popup animations', () => {
+  test('removes spatial keyframes only from ui-sdk sheet-presented popup animations', () => {
     const sheet = document.createElement('div');
     sheet.setAttribute('data-slot', 'combobox-content');
     sheet.setAttribute('data-presentation', 'sheet');
@@ -29,12 +29,21 @@ describe('installReducedMotionWorkaround', () => {
 
     installReducedMotionWorkaround();
 
-    sheet.animate([], {duration: 500, delay: 30, endDelay: 20});
-    desktopPopup.animate([], {duration: 500});
-    ordinary.animate([], {duration: 500});
+    sheet.animate([
+      {translate: '0px 417px', opacity: 0, '--drawer-dim': '0'} as Keyframe,
+      {translate: '0px', opacity: 1, '--drawer-dim': '1'} as Keyframe,
+    ], {duration: 500, delay: 30, endDelay: 20});
+    desktopPopup.animate([{translate: '0px 417px'}, {translate: '0px'}], {duration: 500});
+    ordinary.animate([{translate: '0px 417px'}, {translate: '0px'}], {duration: 500});
 
+    expect(original.mock.calls[0][0]).toEqual([
+      {translate: '0px', opacity: 0, '--drawer-dim': '0'},
+      {translate: '0px', opacity: 1, '--drawer-dim': '1'},
+    ]);
     expect(original.mock.calls[0][1]).toMatchObject({duration: 120, delay: 0, endDelay: 0});
+    expect(original.mock.calls[1][0]).toEqual([{translate: '0px 417px'}, {translate: '0px'}]);
     expect(original.mock.calls[1][1]).toMatchObject({duration: 500});
+    expect(original.mock.calls[2][0]).toEqual([{translate: '0px 417px'}, {translate: '0px'}]);
     expect(original.mock.calls[2][1]).toMatchObject({duration: 500});
   });
 });

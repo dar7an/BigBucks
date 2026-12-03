@@ -1,4 +1,4 @@
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, test, vi} from 'vitest';
@@ -20,11 +20,87 @@ function renderSettings() {
   );
 }
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return {promise, resolve, reject};
+}
+
 describe('settings route behavior', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(api, 'me').mockResolvedValue({user: makeUser(), csrf_token: 'csrf', password_reset_available: true});
     vi.spyOn(api, 'portfolio').mockResolvedValue(makePortfolio());
+  });
+
+  test.each([
+    {dialogKind: 'reset', activation: 'enter'},
+    {dialogKind: 'reset', activation: 'click'},
+    {dialogKind: 'delete', activation: 'enter'},
+    {dialogKind: 'delete', activation: 'click'},
+  ] as const)('uses the pending close lifecycle for $dialogKind $activation activation', async ({dialogKind, activation}) => {
+    const user = userEvent.setup();
+    renderSettings();
+    await screen.findByRole('heading', {name: 'Account'});
+
+    const resetPending = deferred<Awaited<ReturnType<typeof api.resetPortfolio>>>();
+    const deletePending = deferred<Awaited<ReturnType<typeof api.deleteAccount>>>();
+    const resetPortfolio = vi.spyOn(api, 'resetPortfolio').mockReturnValue(resetPending.promise);
+    const deleteAccount = vi.spyOn(api, 'deleteAccount').mockReturnValue(deletePending.promise);
+
+    let input: HTMLElement;
+    let confirm: HTMLElement;
+    let cancel: HTMLElement;
+    let actionSpy: typeof resetPortfolio | typeof deleteAccount;
+    let complete: () => void;
+
+    if (dialogKind === 'reset') {
+      await user.click(screen.getByRole('button', {name: 'Reset portfolio'}));
+      const dialog = await screen.findByRole('alertdialog');
+      input = within(dialog).getByLabelText('Starting cash');
+      confirm = within(dialog).getByRole('button', {name: 'Reset portfolio'});
+      cancel = within(dialog).getByRole('button', {name: 'Cancel'});
+      actionSpy = resetPortfolio;
+      complete = () => resetPending.resolve({user: makeUser(), portfolio: makePortfolio()});
+    } else {
+      await user.click(screen.getByRole('button', {name: 'Delete account'}));
+      const dialog = await screen.findByRole('alertdialog');
+      input = within(dialog).getByLabelText('Current password');
+      await user.type(input, 'correct-password');
+      confirm = within(dialog).getByRole('button', {name: 'Delete forever'});
+      cancel = within(dialog).getByRole('button', {name: 'Cancel'});
+      actionSpy = deleteAccount;
+      complete = () => deletePending.resolve({ok: true});
+    }
+
+    expect(confirm).toHaveAttribute('type', 'submit');
+    if (activation === 'enter') {
+      input.focus();
+      await user.keyboard('{Enter}');
+    } else {
+      await user.click(confirm);
+    }
+
+    await waitFor(() => expect(confirm).toHaveAttribute('data-pending'));
+    expect(confirm).toHaveAttribute('aria-busy', 'true');
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(cancel).toHaveAttribute('aria-disabled', 'true');
+    expect(actionSpy).toHaveBeenCalledTimes(1);
+
+    await user.keyboard('{Escape}');
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(confirm).toHaveAttribute('data-pending');
+
+    await act(async () => {
+      complete();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 
   test('validates reset starting cash and surfaces reset errors in the dialog', async () => {

@@ -154,14 +154,6 @@ export function SettingsPage() {
     }
   }
 
-  function submitResetDialog(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    if (submitter instanceof HTMLElement && submitter.dataset.dialogAction === 'true') return;
-    void resetPortfolio().then(() => setResetOpen(false)).catch(() => {});
-  }
-
-
   async function deleteAccount() {
     if (deleteBusyRef.current) return;
     if (!deletePassword) {
@@ -191,14 +183,6 @@ export function SettingsPage() {
       setDeleteBusy(false);
     }
   }
-
-  function submitDeleteDialog(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    if (submitter instanceof HTMLElement && submitter.dataset.dialogAction === 'true') return;
-    void deleteAccount().then(() => setDeleteOpen(false)).catch(() => {});
-  }
-
 
   return (
     <>
@@ -312,7 +296,7 @@ export function SettingsPage() {
               <AlertDialogDescription>
                 Current positions and cash are replaced by one new starting cash deposit.
               </AlertDialogDescription>
-              <form className="dialog-form" onSubmit={submitResetDialog}>
+              <form className="dialog-form" method="dialog">
               <TextField
                 label="Starting cash"
                 name="reset-starting-cash"
@@ -330,7 +314,7 @@ export function SettingsPage() {
               {resetDialogError && <FormMessage kind="error">{resetDialogError}</FormMessage>}
               <div className="button-row dialog-actions">
                 <AlertDialogClose className="button button-secondary" type="button">Cancel</AlertDialogClose>
-                <AlertDialogClose className="button button-primary" value="confirm" type="submit" data-dialog-action="true" action={resetPortfolio}>
+                <AlertDialogClose className="button button-primary" value="confirm" action={resetPortfolio} render={<button type="submit" />}>
                   <span className="button-labels" aria-hidden="true"><span data-active={resetBusy ? undefined : true}>Reset portfolio</span><span data-active={resetBusy ? true : undefined}>Resetting…</span></span>
                   <span className="sr-only">{resetBusy ? 'Resetting…' : 'Reset portfolio'}</span>
                 </AlertDialogClose>
@@ -365,7 +349,7 @@ export function SettingsPage() {
             <AlertDialogContent>
               <AlertDialogTitle>Delete your account?</AlertDialogTitle>
               <AlertDialogDescription>This cannot be undone. Export your data first if you need a copy.</AlertDialogDescription>
-              <form className="dialog-form" onSubmit={submitDeleteDialog}>
+              <form className="dialog-form" method="dialog">
               <PasswordField
                 label="Current password"
                 name="delete-current-password"
@@ -382,7 +366,7 @@ export function SettingsPage() {
               {deleteError && <FormMessage kind="error">{deleteError}</FormMessage>}
               <div className="button-row dialog-actions">
                 <AlertDialogClose className="button button-secondary" type="button">Cancel</AlertDialogClose>
-                <AlertDialogClose className="button button-danger" value="confirm" type="submit" data-dialog-action="true" action={deleteAccount}>
+                <AlertDialogClose className="button button-danger" value="confirm" action={deleteAccount} render={<button type="submit" />}>
                   <span className="button-labels" aria-hidden="true"><span data-active={deleteBusy ? undefined : true}>Delete forever</span><span data-active={deleteBusy ? true : undefined}>Deleting…</span></span>
                   <span className="sr-only">{deleteBusy ? 'Deleting…' : 'Delete forever'}</span>
                 </AlertDialogClose>
