@@ -26,3 +26,4 @@ frontend/themes/*/preview*.png
 frontend/themes/*/sheet*.html
 frontend/themes/*/sheet*.png
 frontend/themes/*/*.pictures.json
+frontend/coverage/

@@ -6,7 +6,15 @@ ruff check bigbucks tests && ruff format --check bigbucks tests
 mypy bigbucks
 pytest
 pip-audit -r requirements.txt
+
+cd frontend
+npm ci
+npm run lint
+npm run test:run
+npm run build
 ```
+
+Run `npm run test:coverage` in `frontend/` for all-files coverage visibility. Coverage is a behavior-coverage inspection aid, not a standalone numeric target.
 
 Tests use a temporary SQLite database migrated with Alembic and an in-memory
 `FakeProvider` (`tests/conftest.py`). Outbound HTTP is blocked by an autouse
@@ -20,7 +28,7 @@ replay/conflict handling including unique-constraint retries, transaction
 boundary misuse, fresh-quote enforcement and quote caching, malformed provider
 payloads, append-only triggers, market detail and search, day P&L, portfolio
 reset/history epochs, history vs SPY, activity pagination and CSV, export,
-deletion, SPA routing, security headers, and production config refusal.
+deletion, SPA routing, security headers, production config refusal, and exact public response-shape contracts. Frontend behavior tests cover authentication bootstrap/sign-in/sign-up errors, market search, market detail/order review/quote changes, overview states, ledger filtering/pagination, settings validation, and API runtime response decoders.
 
 To run the same suite against Postgres, start a test database and set
 `TEST_DATABASE_URL`, for example:
