@@ -54,12 +54,24 @@ export function AppSkeleton() {
 }
 
 export function OverviewContentSkeleton() {
+  const kpis = [
+    ['Portfolio value', '$000,000.00', null],
+    ['Cash', '$000,000.00', null],
+    ['Day P&L', '+$0.00', null],
+    ['Total P&L', '+$0.00 ', '0.00%'],
+  ] as const;
   return (
     <div role="status" aria-label="Loading portfolio">
       <span className="sr-only">Loading portfolio.</span>
       <div className="kpi-strip skeleton-kpi-strip" aria-hidden="true">
-        {Array.from({length: 4}, (_, index) => <span className="skeleton-kpi" key={index} />)}
+        {kpis.map(([label, value, small]) => (
+          <div className="kpi" key={label}>
+            <span className="skeleton-kpi-label">{label}</span>
+            <strong className="skeleton-kpi-value">{value}{small && <small>{small}</small>}</strong>
+          </div>
+        ))}
       </div>
+      <StatusLane />
       <div className="overview-grid" aria-hidden="true">
         <div className="chart-skeleton" />
         <div className="rail-skeleton insight-skeleton" />

@@ -1962,8 +1962,7 @@ dd {
 
 .skeleton-wordmark,
 .skeleton-nav,
-.skeleton-page-heading,
-.skeleton-kpi {
+.skeleton-page-heading {
   display: block;
   background: var(--sunken);
 }
@@ -1989,13 +1988,13 @@ dd {
   margin-bottom: 1.125rem;
 }
 
-.skeleton-kpi-strip {
-  display: grid;
-}
-
-.skeleton-kpi {
-  min-height: 4.75rem;
-  margin: 0.75rem 0.875rem;
+.skeleton-kpi-label,
+.skeleton-kpi-value {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 1px;
+  background: var(--sunken);
+  color: transparent;
 }
 
 .insight-skeleton {
