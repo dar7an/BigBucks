@@ -1,4 +1,4 @@
-import {useState, type FormEvent} from 'react';
+import {useRef, useState, type FormEvent} from 'react';
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -11,7 +11,7 @@ import {
 import {ApiError, api} from '../api';
 import {useAuth} from '../auth';
 import {usePortfolio} from '../portfolio';
-import {Button} from '../components/Button';
+import {BusyButton} from '../components/Button';
 import {FormMessage, PasswordField, TextField} from '../components/Fields';
 import {PageHeader} from '../components/States';
 import {focusNamedField} from '../lib/focus';
@@ -47,12 +47,14 @@ export function SettingsPage() {
   const [resetCashError, setResetCashError] = useState('');
   const [resetDialogError, setResetDialogError] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
+  const resetBusyRef = useRef(false);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deletePasswordError, setDeletePasswordError] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteBusyRef = useRef(false);
 
   if (!user) return null;
 
@@ -124,13 +126,15 @@ export function SettingsPage() {
   }
 
   async function resetPortfolio() {
+    if (resetBusyRef.current) return;
     const startingCash = parseDollarsToCents(resetCashInput);
     if (!startingCash || startingCash < MIN_STARTING_CASH_CENTS || startingCash > MAX_STARTING_CASH_CENTS) {
       const message = 'Starting cash must be between $1,000.00 and $10,000,000.00.';
       setResetCashError(message);
       focusNamedField('reset-starting-cash');
-      return;
+      throw new Error(message);
     }
+    resetBusyRef.current = true;
     setResetBusy(true);
     setResetCashError('');
     setResetDialogError('');
@@ -139,22 +143,34 @@ export function SettingsPage() {
       const result = await api.resetPortfolio(startingCash);
       setUser(result.user);
       portfolioQuery.reload();
-      setResetOpen(false);
       setResetState({kind: 'success', text: `Portfolio reset with ${cents(startingCash)}.`});
     } catch (error) {
-      setResetDialogError(error instanceof Error ? error.message : 'Portfolio could not be reset.');
+      const failure = error instanceof Error ? error : new Error('Portfolio could not be reset.');
+      setResetDialogError(failure.message);
+      throw failure;
     } finally {
+      resetBusyRef.current = false;
       setResetBusy(false);
     }
   }
 
+  function submitResetDialog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (submitter instanceof HTMLElement && submitter.dataset.dialogAction === 'true') return;
+    void resetPortfolio().then(() => setResetOpen(false)).catch(() => {});
+  }
+
+
   async function deleteAccount() {
+    if (deleteBusyRef.current) return;
     if (!deletePassword) {
       const message = 'Enter your current password to delete the account.';
       setDeletePasswordError(message);
       focusNamedField('delete-current-password');
-      return;
+      throw new Error(message);
     }
+    deleteBusyRef.current = true;
     setDeleteBusy(true);
     setDeletePasswordError('');
     setDeleteError('');
@@ -162,17 +178,27 @@ export function SettingsPage() {
       await api.deleteAccount(deletePassword);
       clearUser();
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Account could not be deleted.';
-      if (error instanceof ApiError && error.code === 'incorrect_password') {
-        setDeletePasswordError(message);
+      const failure = error instanceof Error ? error : new Error('Account could not be deleted.');
+      if (failure instanceof ApiError && failure.code === 'incorrect_password') {
+        setDeletePasswordError(failure.message);
         focusNamedField('delete-current-password');
       } else {
-        setDeleteError(message);
+        setDeleteError(failure.message);
       }
+      throw failure;
     } finally {
+      deleteBusyRef.current = false;
       setDeleteBusy(false);
     }
   }
+
+  function submitDeleteDialog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (submitter instanceof HTMLElement && submitter.dataset.dialogAction === 'true') return;
+    void deleteAccount().then(() => setDeleteOpen(false)).catch(() => {});
+  }
+
 
   return (
     <>
@@ -183,7 +209,7 @@ export function SettingsPage() {
           <form className="settings-form" onSubmit={saveProfile}>
             <TextField label="Display name" name="display-name" autoComplete="name" value={displayName} onValueChange={setDisplayName} disabled={profileBusy} />
             {profileState && <FormMessage kind={profileState.kind}>{profileState.text}</FormMessage>}
-            <Button type="submit" disabled={profileBusy}>{profileBusy ? 'Saving…' : 'Save profile'}</Button>
+            <BusyButton type="submit" busy={profileBusy} pendingLabel="Saving…">Save profile</BusyButton>
           </form>
         </section>
 
@@ -222,7 +248,7 @@ export function SettingsPage() {
               error={emailErrors.password}
             />
             {emailState && <FormMessage kind={emailState.kind}>{emailState.text}</FormMessage>}
-            <Button type="submit" disabled={emailBusy}>{emailBusy ? 'Updating…' : 'Update email'}</Button>
+            <BusyButton type="submit" busy={emailBusy} pendingLabel="Updating…">Update email</BusyButton>
           </form>
         </section>
 
@@ -260,7 +286,7 @@ export function SettingsPage() {
               description="At least 10 characters."
             />
             {passwordState && <FormMessage kind={passwordState.kind}>{passwordState.text}</FormMessage>}
-            <Button type="submit" disabled={passwordBusy}>{passwordBusy ? 'Updating…' : 'Change password'}</Button>
+            <BusyButton type="submit" busy={passwordBusy} pendingLabel="Updating…">Change password</BusyButton>
           </form>
         </section>
 
@@ -270,12 +296,8 @@ export function SettingsPage() {
           {resetState && <FormMessage kind={resetState.kind}>{resetState.text}</FormMessage>}
           <AlertDialog
             open={resetOpen}
-            onOpenChange={(open, details) => {
-              if (!open && details.returnValue === 'confirm') {
-                details.cancel();
-                void resetPortfolio();
-                return;
-              }
+            pendingAnnouncement="Resetting portfolio"
+            onOpenChange={open => {
               setResetOpen(open);
               if (!open) {
                 setResetCashError('');
@@ -290,6 +312,7 @@ export function SettingsPage() {
               <AlertDialogDescription>
                 Current positions and cash are replaced by one new starting cash deposit.
               </AlertDialogDescription>
+              <form className="dialog-form" onSubmit={submitResetDialog}>
               <TextField
                 label="Starting cash"
                 name="reset-starting-cash"
@@ -306,14 +329,15 @@ export function SettingsPage() {
               />
               {resetDialogError && <FormMessage kind="error">{resetDialogError}</FormMessage>}
               <div className="button-row dialog-actions">
-                <AlertDialogClose className="button button-secondary">Cancel</AlertDialogClose>
-                <AlertDialogClose className="button button-primary" value="confirm" disabled={resetBusy}>
-                  {resetBusy ? 'Resetting…' : 'Reset portfolio'}
+                <AlertDialogClose className="button button-secondary" type="button">Cancel</AlertDialogClose>
+                <AlertDialogClose className="button button-primary" value="confirm" type="submit" data-dialog-action="true" action={resetPortfolio}>
+                  <span className="button-labels" aria-hidden="true"><span data-active={resetBusy ? undefined : true}>Reset portfolio</span><span data-active={resetBusy ? true : undefined}>Resetting…</span></span>
+                  <span className="sr-only">{resetBusy ? 'Resetting…' : 'Reset portfolio'}</span>
                 </AlertDialogClose>
               </div>
+              </form>
             </AlertDialogContent>
           </AlertDialog>
-          {resetBusy && <p className="plain-state" role="status">Resetting portfolio.</p>}
         </section>
 
         <section className="settings-section" aria-labelledby="export-settings">
@@ -327,12 +351,8 @@ export function SettingsPage() {
           <p className="settings-copy">Deleting your account permanently removes your profile, positions, ledger, and sessions.</p>
           <AlertDialog
             open={deleteOpen}
-            onOpenChange={(open, details) => {
-              if (!open && details.returnValue === 'confirm') {
-                details.cancel();
-                void deleteAccount();
-                return;
-              }
+            pendingAnnouncement="Deleting account"
+            onOpenChange={open => {
               setDeleteOpen(open);
               if (!open) {
                 setDeletePasswordError('');
@@ -345,6 +365,7 @@ export function SettingsPage() {
             <AlertDialogContent>
               <AlertDialogTitle>Delete your account?</AlertDialogTitle>
               <AlertDialogDescription>This cannot be undone. Export your data first if you need a copy.</AlertDialogDescription>
+              <form className="dialog-form" onSubmit={submitDeleteDialog}>
               <PasswordField
                 label="Current password"
                 name="delete-current-password"
@@ -360,14 +381,15 @@ export function SettingsPage() {
               />
               {deleteError && <FormMessage kind="error">{deleteError}</FormMessage>}
               <div className="button-row dialog-actions">
-                <AlertDialogClose className="button button-secondary">Cancel</AlertDialogClose>
-                <AlertDialogClose className="button button-danger" value="confirm" disabled={deleteBusy}>
-                  {deleteBusy ? 'Deleting…' : 'Delete forever'}
+                <AlertDialogClose className="button button-secondary" type="button">Cancel</AlertDialogClose>
+                <AlertDialogClose className="button button-danger" value="confirm" type="submit" data-dialog-action="true" action={deleteAccount}>
+                  <span className="button-labels" aria-hidden="true"><span data-active={deleteBusy ? undefined : true}>Delete forever</span><span data-active={deleteBusy ? true : undefined}>Deleting…</span></span>
+                  <span className="sr-only">{deleteBusy ? 'Deleting…' : 'Delete forever'}</span>
                 </AlertDialogClose>
               </div>
+              </form>
             </AlertDialogContent>
           </AlertDialog>
-          {deleteBusy && <p className="plain-state" role="status">Deleting account.</p>}
         </section>
       </div>
     </>

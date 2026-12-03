@@ -3,7 +3,7 @@ import {BrowserRouter, Navigate, Route, Routes, useLocation} from 'react-router'
 import {AuthProvider, useAuth} from './auth';
 import {PortfolioProvider} from './portfolio';
 import {AppLayout} from './components/AppLayout';
-import {ErrorBlock, LoadingBlock} from './components/States';
+import {AppSkeleton, AuthSkeleton, ErrorBlock} from './components/States';
 
 const SignInPage = lazy(() => import('./routes/Auth').then(module => ({default: module.SignInPage})));
 const SignUpPage = lazy(() => import('./routes/Auth').then(module => ({default: module.SignUpPage})));
@@ -66,11 +66,7 @@ function ProtectedApp() {
   const location = useLocation();
 
   if (!checked) {
-    return (
-      <main className="boot-screen">
-        <LoadingBlock lines={3} />
-      </main>
-    );
+    return <AppSkeleton />;
   }
   if (!user && error) {
     return (
@@ -87,9 +83,15 @@ function ProtectedApp() {
   );
 }
 
+function RouteFallback() {
+  const location = useLocation();
+  const authRoute = ['/signin', '/signup', '/reset-password'].includes(location.pathname);
+  return authRoute ? <AuthSkeleton /> : <AppSkeleton />;
+}
+
 function AppRoutes() {
   return (
-    <Suspense fallback={<main className="boot-screen"><LoadingBlock lines={3} /></main>}>
+    <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />

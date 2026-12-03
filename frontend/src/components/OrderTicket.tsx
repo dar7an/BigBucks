@@ -10,7 +10,8 @@ import {
   quantityFromMicros,
   sellNotionalCents,
 } from '../lib/format';
-import {Button} from './Button';
+import {focusNamedField} from '../lib/focus';
+import {BusyButton, Button} from './Button';
 import {FormMessage, TextField} from './Fields';
 import {Segmented} from './Segmented';
 
@@ -50,6 +51,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
   const [error, setError] = useState('');
   const [success, setSuccess] = useState<OrderResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [validationVisible, setValidationVisible] = useState(false);
   const submissionRef = useRef<{fingerprint: string; key: string} | null>(null);
 
   const rawQuantityMicros = mode === 'shares' ? parseQuantityMicros(sharesInput) : null;
@@ -85,9 +87,11 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
 
   function reviewOrder() {
     const message = inputInvalidReason();
+    setValidationVisible(true);
     if (message) {
       setError(message);
       setReviewing(false);
+      focusNamedField(mode === 'shares' ? 'order-shares' : 'order-dollars');
       return;
     }
     setError('');
@@ -119,6 +123,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
       setReviewing(false);
       setSharesInput('');
       setDollarsInput('');
+      setValidationVisible(false);
       onFilled();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'quote_changed') {
@@ -139,7 +144,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
     else reviewOrder();
   }
 
-  const validation = quantityMicros ? validateOrder({side, quantityMicros, estimatedCents, cashCents, position}) : '';
+  const validation = inputInvalidReason();
   const orderVerb = side === 'buy' ? 'Buy' : 'Sell';
   const corporateActionFrozen = Boolean(position?.corporate_action_frozen);
   const orderEntryDisabled = submitting || quote.stale || corporateActionFrozen;
@@ -188,6 +193,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               placeholder="0.000001"
               required
               disabled={orderEntryDisabled}
+              onBlur={() => setValidationVisible(true)}
             />
           ) : (
             <TextField
@@ -199,6 +205,7 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               placeholder="100.00"
               required
               disabled={orderEntryDisabled}
+              onBlur={() => setValidationVisible(true)}
             />
           )}
         </div>
@@ -212,13 +219,15 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
         <p className="quote-meta">
           {quote.latency.replace('_', ' ')} quote · {quote.time_basis.replace('_', ' ')} · {quote.source} · {dateTime(quote.as_of)}
         </p>
-        {validation && !reviewing && <p className="inline-warning" role="status">{validation}</p>}
-        {error && <FormMessage kind="error">{error}</FormMessage>}
-        {success && (
-          <FormMessage kind="success">
-            {success.replayed ? 'This order was already recorded.' : 'Order filled.'} {success.order.quantity} {ticker} at {cents(success.order.price_cents)}.
-          </FormMessage>
-        )}
+        <div className="order-feedback">
+          {validationVisible && validation && !reviewing && !error ? <FormMessage kind="error">{validation}</FormMessage> : null}
+          {error && <FormMessage kind="error">{error}</FormMessage>}
+          {success && (
+            <FormMessage kind="success">
+              {success.replayed ? 'This order was already recorded.' : 'Order filled.'} {success.order.quantity} {ticker} at {cents(success.order.price_cents)}.
+            </FormMessage>
+          )}
+        </div>
 
         {reviewing ? (
           <div className="review-box">
@@ -237,9 +246,9 @@ export function OrderTicket({ticker, quote, position, cashCents, onFilled}: Orde
               <Button type="button" variant="secondary" onClick={() => setReviewing(false)} disabled={submitting}>
                 Edit
               </Button>
-              <Button type="submit" disabled={orderEntryDisabled || Boolean(validation)} pendingAnnouncement="Submitting order">
-                {submitting ? 'Submitting…' : `Submit ${side}`}
-              </Button>
+              <BusyButton type="submit" busy={submitting} disabled={quote.stale || corporateActionFrozen} pendingLabel="Submitting…" pendingAnnouncement="Submitting order">
+                Submit {side}
+              </BusyButton>
             </div>
           </div>
         ) : (

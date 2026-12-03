@@ -12,7 +12,7 @@ import {
 } from '@ui-sdk/react/combobox';
 import {api} from '../api';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader} from '../components/States';
+import {EmptyBlock, ErrorBlock, PageHeader} from '../components/States';
 import {useApiData, useDebouncedValue} from '../lib/use-api-data';
 
 export function MarketsPage() {
@@ -27,7 +27,8 @@ export function MarketsPage() {
   const search = useApiData(loader);
   const results = search.data?.results ?? [];
   const loading = Boolean(debouncedQuery) && search.loading;
-  const attempted = Boolean(debouncedQuery) && !search.loading;
+  const pending = Boolean(debouncedQuery) && (search.loading || search.refreshing);
+  const attempted = Boolean(debouncedQuery) && !pending;
 
   return (
     <>
@@ -39,7 +40,7 @@ export function MarketsPage() {
           open={searchOpen}
           onOpenChange={setSearchOpen}
           filter={false}
-          status={loading ? 'loading' : search.error ? 'error' : 'idle'}
+          status={pending ? 'loading' : search.error ? 'error' : 'idle'}
           autoHighlight="always"
           presentation="auto"
           onValueChange={value => {
@@ -59,7 +60,7 @@ export function MarketsPage() {
                     : `${state.count} ${state.count === 1 ? 'result' : 'results'}`
               }
             </ComboboxStatus>
-            <ComboboxEmpty>{loading ? 'Searching.' : query.trim() ? 'No symbols found.' : 'Type to search.'}</ComboboxEmpty>
+            <ComboboxEmpty>{pending ? 'Searching.' : search.error ? 'Search unavailable.' : query.trim() ? 'No symbols found.' : 'Type to search.'}</ComboboxEmpty>
             <ComboboxList>
               {results.map(result => (
                 <ComboboxItem
@@ -81,15 +82,16 @@ export function MarketsPage() {
       <section className="panel table-panel" aria-labelledby="results-title">
         <div className="section-heading-row">
           <h2 id="results-title">Results</h2>
-          <span className="section-subtitle" role="status">{loading ? 'Searching' : `${results.length} shown`}</span>
+          <span className="section-subtitle" role="status">{pending ? 'Searching' : `${results.length} shown`}</span>
         </div>
-        {loading && <LoadingBlock lines={3} />}
+        {pending && <p className="refresh-note" role="status">Updating results…</p>}
+        {loading && !results.length && <div className="table-skeleton" role="status"><span className="sr-only">Searching.</span></div>}
         {!loading && search.error && <ErrorBlock error={search.error} />}
-        {!loading && !search.error && !attempted && <EmptyBlock>Type a ticker or company name to search supported symbols.</EmptyBlock>}
+        {!debouncedQuery && !search.error && <EmptyBlock>Type a ticker or company name to search supported symbols.</EmptyBlock>}
         {!loading && !search.error && attempted && results.length === 0 && <EmptyBlock>No symbols match “{debouncedQuery}”.</EmptyBlock>}
         {!loading && !search.error && results.length > 0 && (
           <TableScroll label="Market search results table">
-            <table>
+            <table className="responsive-table">
               <thead>
                 <tr>
                   <th scope="col">Symbol</th>
@@ -102,11 +104,11 @@ export function MarketsPage() {
               <tbody>
                 {results.map(result => (
                   <tr key={result.symbol}>
-                    <td><Link className="ticker-link" to={`/markets/${encodeURIComponent(result.symbol)}`}>{result.symbol}</Link></td>
-                    <td>{result.name || '—'}</td>
-                    <td className="muted-cell">{result.exchange || '—'}</td>
-                    <td className="muted-cell">{result.type || '—'}</td>
-                    <td className="muted-cell">{result.currency || '—'}</td>
+                    <th scope="row"><Link className="ticker-link" to={`/markets/${encodeURIComponent(result.symbol)}`}>{result.symbol}</Link></th>
+                    <td data-label="Name">{result.name || '—'}</td>
+                    <td data-label="Exchange" className="muted-cell">{result.exchange || '—'}</td>
+                    <td data-label="Type" className="muted-cell">{result.type || '—'}</td>
+                    <td data-label="Currency" className="muted-cell">{result.currency || '—'}</td>
                   </tr>
                 ))}
               </tbody>

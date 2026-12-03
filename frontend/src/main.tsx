@@ -12,6 +12,7 @@ import './styles.css';
 
 installReducedMotionWorkaround();
 
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

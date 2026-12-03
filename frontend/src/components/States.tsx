@@ -16,16 +16,59 @@ export function PageHeader({eyebrow, title, meta, actions}: {eyebrow: string; ti
   );
 }
 
-export function LoadingBlock({lines = 3}: {lines?: number}) {
+
+
+export function AuthSkeleton() {
   return (
-    <div className="loading-block" aria-label="Loading" role="status">
-      {Array.from({length: lines}, (_, index) => (
-        <span className="skeleton" key={index} />
-      ))}
-      <span className="sr-only">Loading.</span>
+    <main className="auth-shell" role="status" aria-label="Loading sign in">
+      <span className="sr-only">Loading sign in.</span>
+      <div className="auth-column" aria-hidden="true">
+        <div className="skeleton-wordmark auth-skeleton-wordmark" />
+        <div className="skeleton-auth-title" />
+        <div className="skeleton-auth-field" />
+        <div className="skeleton-auth-field" />
+        <div className="skeleton-auth-button" />
+      </div>
+    </main>
+  );
+}
+
+export function AppSkeleton() {
+  return (
+    <div className="app-shell skeleton-shell" role="status">
+      <span className="sr-only">Loading BigBucks.</span>
+      <header className="topbar" aria-hidden="true">
+        <div className="topbar-inner skeleton-topbar">
+          <span className="skeleton-wordmark" />
+          <span className="skeleton-nav" />
+          <span className="skeleton-nav" />
+          <span className="skeleton-nav short" />
+        </div>
+      </header>
+      <main className="page-shell" aria-hidden="true">
+        <div className="skeleton-page-heading" />
+        <OverviewContentSkeleton />
+      </main>
     </div>
   );
 }
+
+export function OverviewContentSkeleton() {
+  return (
+    <div role="status" aria-label="Loading portfolio">
+      <span className="sr-only">Loading portfolio.</span>
+      <div className="kpi-strip skeleton-kpi-strip" aria-hidden="true">
+        {Array.from({length: 4}, (_, index) => <span className="skeleton-kpi" key={index} />)}
+      </div>
+      <div className="overview-grid" aria-hidden="true">
+        <div className="chart-skeleton" />
+        <div className="rail-skeleton insight-skeleton" />
+      </div>
+      <div className="table-skeleton skeleton-positions" aria-hidden="true" />
+    </div>
+  );
+}
+
 
 export function ErrorBlock({error, onRetry}: {error: Error; onRetry?: () => void}) {
   return (

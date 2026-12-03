@@ -45,7 +45,7 @@ describe('core route behavior', () => {
     let resolvePortfolio!: (value: ReturnType<typeof makePortfolio>) => void;
     portfolio.mockImplementationOnce(() => new Promise(resolve => { resolvePortfolio = resolve; }));
     renderOverview();
-    expect(screen.getByRole('status', {name: 'Loading'})).toBeInTheDocument();
+    expect(screen.getByRole('status', {name: 'Loading portfolio'})).toBeInTheDocument();
 
     portfolio.mockRejectedValueOnce(new Error('Portfolio service unavailable'));
     resolvePortfolio(makePortfolio());

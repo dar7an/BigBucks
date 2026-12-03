@@ -4,6 +4,7 @@ export type ApiData<T> = {
   data: T | null;
   error: Error | null;
   loading: boolean;
+  refreshing: boolean;
   reload: () => void;
 };
 
@@ -14,15 +15,24 @@ type SettledRequest<T> = {
   error: Error | null;
 };
 
-export function useApiData<T>(loader: () => Promise<T>): ApiData<T> {
+type RetainedData<T> = {
+  resetKey: unknown;
+  data: T;
+};
+
+export function useApiData<T>(loader: () => Promise<T>, resetKey?: unknown): ApiData<T> {
   const [settled, setSettled] = useState<SettledRequest<T> | null>(null);
+  const [retained, setRetained] = useState<RetainedData<T> | null>(null);
   const [version, setVersion] = useState(0);
+  const previousData = retained && retained.resetKey === resetKey ? retained.data : null;
 
   useEffect(() => {
     let active = true;
     loader()
       .then(result => {
-        if (active) setSettled({loader, version, data: result, error: null});
+        if (!active) return;
+        setRetained({resetKey, data: result});
+        setSettled({loader, version, data: result, error: null});
       })
       .catch((err: unknown) => {
         if (active) {
@@ -37,14 +47,16 @@ export function useApiData<T>(loader: () => Promise<T>): ApiData<T> {
     return () => {
       active = false;
     };
-  }, [loader, version]);
+  }, [loader, version, resetKey]);
 
   const sameLoader = settled?.loader === loader;
   const current = sameLoader && settled?.version === version ? settled : null;
+  const data = sameLoader ? settled?.data ?? previousData : previousData;
   return {
-    data: sameLoader ? settled?.data ?? null : null,
+    data,
     error: current?.error ?? null,
-    loading: current === null,
+    loading: current === null && data === null,
+    refreshing: current === null && data !== null,
     reload: () => setVersion(currentVersion => currentVersion + 1),
   };
 }

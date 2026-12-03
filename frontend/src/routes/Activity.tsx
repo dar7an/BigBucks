@@ -4,7 +4,7 @@ import {api, isActivityFilter, type ActivityFilter} from '../api';
 import {Button} from '../components/Button';
 import {Segmented} from '../components/Segmented';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader} from '../components/States';
+import {EmptyBlock, ErrorBlock, PageHeader} from '../components/States';
 import {cents, dateTime, quantity, signedCents, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
 
@@ -48,15 +48,16 @@ export function ActivityPage() {
           </div>
           <Segmented label="Ledger entry type" value={filterOptions.some(option => option.value === filter) ? filter : 'all'} onValueChange={value => updateParams({type: value, page: 1})} options={filterOptions} />
         </div>
-        {activityQuery.loading && <LoadingBlock lines={4} />}
+        {activityQuery.loading && <div className="table-skeleton" role="status"><span className="sr-only">Loading ledger entries.</span></div>}
         {activityQuery.error && <ErrorBlock error={activityQuery.error} onRetry={activityQuery.reload} />}
-        {!activityQuery.loading && !activityQuery.error && activityQuery.data && (
+        {activityQuery.refreshing && <p className="refresh-note" role="status">Updating ledger…</p>}
+        {!activityQuery.loading && activityQuery.data && (
           <>
             {entries.length === 0 ? (
               <EmptyBlock>No ledger entries match this view.</EmptyBlock>
             ) : (
               <TableScroll label="Ledger entries table">
-                <table>
+                <table className="responsive-table">
                   <thead>
                     <tr>
                       <th scope="col">Time</th>
@@ -73,15 +74,15 @@ export function ActivityPage() {
                   <tbody>
                     {entries.map(entry => (
                       <tr key={entry.id}>
-                        <td className="muted-cell nowrap">{dateTime(entry.created_at)}</td>
-                        <td><span className={`ledger-kind ledger-${entry.kind}`}>{entry.kind}</span></td>
-                        <td>{entry.ticker ? <Link className="ticker-link" to={`/markets/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</Link> : '—'}</td>
-                        <td className="numeric">{quantity(entry.quantity)}</td>
-                        <td className="numeric">{cents(entry.price_cents)}</td>
-                        <td className={`numeric ${tone(entry.cash_delta_cents)}`}>{signedCents(entry.cash_delta_cents)}</td>
-                        <td className="numeric strong-cell">{cents(entry.cash_after_cents)}</td>
-                        <td className={`numeric ${tone(entry.realized_pnl_cents)}`}>{entry.realized_pnl_cents === null ? '—' : signedCents(entry.realized_pnl_cents)}</td>
-                        <td className="muted-cell">{entry.quote_source || '—'}</td>
+                        <th scope="row" className="muted-cell nowrap">{dateTime(entry.created_at)}</th>
+                        <td data-label="Type"><span className={`ledger-kind ledger-${entry.kind}`}>{entry.kind}</span></td>
+                        <td data-label="Ticker">{entry.ticker ? <Link className="ticker-link" to={`/markets/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</Link> : '—'}</td>
+                        <td data-label="Quantity" className="numeric">{quantity(entry.quantity)}</td>
+                        <td data-label="Price" className="numeric">{cents(entry.price_cents)}</td>
+                        <td data-label="Cash movement" className={`numeric ${tone(entry.cash_delta_cents)}`}>{signedCents(entry.cash_delta_cents)}</td>
+                        <td data-label="Cash after" className="numeric strong-cell">{cents(entry.cash_after_cents)}</td>
+                        <td data-label="Realized P&L" className={`numeric ${tone(entry.realized_pnl_cents)}`}>{entry.realized_pnl_cents === null ? '—' : signedCents(entry.realized_pnl_cents)}</td>
+                        <td data-label="Source" className="muted-cell">{entry.quote_source || '—'}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -21,6 +21,7 @@ type TextFieldProps = {
   minLength?: number;
   pattern?: string;
   validationMessages?: ValidationMessages;
+  onBlur?: () => void;
 };
 
 export function TextField({
@@ -39,6 +40,7 @@ export function TextField({
   minLength,
   pattern,
   validationMessages,
+  onBlur,
 }: TextFieldProps) {
   return (
     <Field name={name} invalid={error ? true : undefined} disabled={disabled}>
@@ -53,6 +55,7 @@ export function TextField({
         required={required}
         minLength={minLength}
         pattern={pattern}
+        onBlur={onBlur}
       />
       {description && <FieldDescription>{description}</FieldDescription>}
       {error ? (
@@ -86,12 +89,13 @@ export function PasswordField({
   description,
   minLength,
   validationMessages,
+  onBlur,
 }: PasswordFieldProps) {
   return (
     <Field name={name} invalid={error ? true : undefined} disabled={disabled}>
       <FieldLabel>{label}</FieldLabel>
       <PasswordInput value={value} onValueChange={onValueChange} autoComplete={autoComplete} required={required}>
-        <PasswordInputControl placeholder={placeholder} minLength={minLength} />
+        <PasswordInputControl placeholder={placeholder} minLength={minLength} onBlur={onBlur} />
         <PasswordInputToggle>
           {state => (
             <>

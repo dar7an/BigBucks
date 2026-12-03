@@ -5,7 +5,7 @@ import {usePortfolio} from '../portfolio';
 import {LineChart} from '../components/LineChart';
 import {Segmented} from '../components/Segmented';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, LoadingBlock, PageHeader, StaleNote} from '../components/States';
+import {EmptyBlock, ErrorBlock, OverviewContentSkeleton, PageHeader, StaleNote} from '../components/States';
 import {cents, dateTime, percent, quantity, signedCents, signedPercent, tone} from '../lib/format';
 import {useApiData} from '../lib/use-api-data';
 
@@ -56,7 +56,7 @@ export function OverviewPage() {
         meta={latestPriceTime ? `Prices as of ${dateTime(latestPriceTime)}` : 'Practice portfolio'}
       />
 
-      {portfolioQuery.loading && <LoadingBlock lines={4} />}
+      {portfolioQuery.loading && <OverviewContentSkeleton />}
       {portfolioQuery.error && <ErrorBlock error={portfolioQuery.error} onRetry={portfolioQuery.reload} />}
       {portfolio && (
         <>
@@ -100,9 +100,10 @@ export function OverviewPage() {
                   options={[{value: '1m', label: '1M'}, {value: '3m', label: '3M'}, {value: '1y', label: '1Y'}, {value: 'all', label: 'All'}]}
                 />
               </div>
-              {historyQuery.loading && <LoadingBlock lines={3} />}
+              {historyQuery.loading && <div className="chart-skeleton" role="status"><span className="sr-only">Loading chart.</span></div>}
               {historyQuery.error && <ErrorBlock error={historyQuery.error} onRetry={historyQuery.reload} />}
-              {!historyQuery.loading && !historyQuery.error && historyQuery.data && (
+              {historyQuery.refreshing && <p className="refresh-note" role="status">Updating chart…</p>}
+              {!historyQuery.loading && historyQuery.data && (
                 <>
                   <LineChart points={chartPoints} seriesNames={['Portfolio', 'SPY']} dashedSeries={[1]} ariaLabel="Portfolio value compared with the SPY benchmark" />
                   {historyQuery.data.stale && <StaleNote>Some historical prices are stale or unavailable.</StaleNote>}
@@ -141,7 +142,7 @@ export function OverviewPage() {
               </EmptyBlock>
             ) : (
               <TableScroll label="Positions table">
-                <table>
+                <table className="responsive-table">
                   <thead>
                     <tr>
                       <th scope="col">Ticker</th>
@@ -158,15 +159,15 @@ export function OverviewPage() {
                   <tbody>
                     {portfolio.positions.map(position => (
                       <tr key={position.ticker}>
-                        <td><Link className="ticker-link" to={`/markets/${encodeURIComponent(position.ticker)}`}>{position.ticker}</Link>{position.corporate_action_frozen ? <span className="stale-marker">corporate-action freeze</span> : position.stale && <span className="stale-marker">stale</span>}</td>
-                        <td className="muted-cell">{position.name || '—'}</td>
-                        <td className="numeric">{quantity(position.quantity)}</td>
-                        <td className="numeric">{cents(position.price_cents)}</td>
-                        <td className="numeric strong-cell">{cents(position.market_value_cents)}</td>
-                        <td className="numeric">{cents(position.avg_cost_cents)}</td>
-                        <td className={`numeric ${tone(position.unrealized_pnl_cents)}`}>{signedCents(position.unrealized_pnl_cents)}</td>
-                        <td className={`numeric ${tone(position.day_pnl_cents)}`}>{signedCents(position.day_pnl_cents)}</td>
-                        <td className="numeric">{percent(position.weight_pct)}</td>
+                        <th scope="row"><Link className="ticker-link" to={`/markets/${encodeURIComponent(position.ticker)}`}>{position.ticker}</Link>{position.corporate_action_frozen ? <span className="stale-marker">corporate-action freeze</span> : position.stale && <span className="stale-marker">stale</span>}</th>
+                        <td data-label="Name" className="muted-cell">{position.name || '—'}</td>
+                        <td data-label="Shares" className="numeric">{quantity(position.quantity)}</td>
+                        <td data-label="Price" className="numeric">{cents(position.price_cents)}</td>
+                        <td data-label="Market value" className="numeric strong-cell">{cents(position.market_value_cents)}</td>
+                        <td data-label="Avg cost" className="numeric">{cents(position.avg_cost_cents)}</td>
+                        <td data-label="Unrealized" className={`numeric ${tone(position.unrealized_pnl_cents)}`}>{signedCents(position.unrealized_pnl_cents)}</td>
+                        <td data-label="Day P&L" className={`numeric ${tone(position.day_pnl_cents)}`}>{signedCents(position.day_pnl_cents)}</td>
+                        <td data-label="Weight" className="numeric">{percent(position.weight_pct)}</td>
                       </tr>
                     ))}
                   </tbody>

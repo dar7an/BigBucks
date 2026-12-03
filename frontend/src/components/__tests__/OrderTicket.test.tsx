@@ -84,14 +84,20 @@ describe('OrderTicket estimation', () => {
     expect(screen.getByText('$349.99')).toBeInTheDocument();
   });
 
-  test('shows the held quantity when a sell exceeds the position', async () => {
+  test('keeps validation quiet while typing, then shows and focuses it after submit', async () => {
     const user = userEvent.setup();
     renderTicket({position: makePosition(1_000_000)});
 
     await user.click(screen.getByRole('radio', {name: 'Sell'}));
     await user.type(screen.getByLabelText('Shares'), '2');
 
+    expect(screen.queryByText('You hold 1 shares.')).not.toBeInTheDocument();
+    const review = screen.getByRole('button', {name: 'Review order'});
+    expect(review).toBeEnabled();
+    await user.click(review);
+
     expect(screen.getByText('You hold 1 shares.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Shares')).toHaveFocus());
   });
 
   test('announces stale quotes and disables order entry controls', () => {
