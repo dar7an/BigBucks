@@ -53,7 +53,7 @@ def portfolio():
 def portfolio_history():
     range_key = request.args.get("range", "3m")
     if range_key not in {*ledger.RANGES, "all"}:
-        raise ApiError("range must be one of 1m, 3m, 1y, all.")
+        raise ApiError("range must be one of 1m, 3m, 1y, all.", code="invalid_range", field="range")
     return jsonify(ledger.history(g.user, range_key))
 
 
@@ -69,7 +69,7 @@ def search_symbols():
         return limited
     query = request.args.get("q", "").strip()
     if not 1 <= len(query) <= 50:
-        raise ApiError("Search for 1–50 characters.")
+        raise ApiError("Search for 1–50 characters.", code="invalid_search_query", field="q")
     try:
         results = search(query)
     except MarketDataError as exc:
@@ -92,7 +92,7 @@ def market_detail(ticker: str):
         return error("Enter a valid ticker symbol.", 400, "invalid_symbol")
     range_key = request.args.get("range", "1y")
     if range_key not in SERIES_RANGES:
-        raise ApiError("range must be one of 1m, 3m, 1y, 5y.")
+        raise ApiError("range must be one of 1m, 3m, 1y, 5y.", code="invalid_range", field="range")
     try:
         quote = get_quote(ticker)
     except MarketDataError as exc:
@@ -122,39 +122,56 @@ def _parse_order(body: dict) -> ledger.OrderRequest:
         raise ApiError("Enter a valid ticker symbol.", code="invalid_symbol")
     side = str(body.get("side") or "").lower()
     if side not in {"buy", "sell"}:
-        raise ApiError("side must be buy or sell.")
+        raise ApiError("side must be buy or sell.", code="invalid_order_side", field="side")
     mode = str(body.get("mode") or "shares").lower()
     key = str(body.get("idempotency_key") or "")
     if not ledger.IDEMPOTENCY_RE.fullmatch(key):
-        raise ApiError("idempotency_key must be 8–64 characters (letters, digits, _ - . :).")
+        raise ApiError(
+            "idempotency_key must be 8–64 characters (letters, digits, _ - . :).",
+            code="invalid_idempotency_key",
+            field="idempotency_key",
+        )
     quantity = amount = None
     if mode == "shares":
         try:
             quantity = parse_quantity(body.get("quantity"))
         except QuantityError as exc:
-            raise ApiError(str(exc), code="invalid_quantity") from exc
+            raise ApiError(str(exc), code="invalid_quantity", field="quantity") from exc
     elif mode == "dollars":
-        amount = int_field(body, "amount_cents")
+        amount = int_field(body, "amount_cents", code="invalid_amount")
         assert amount is not None
         if amount <= 0:
-            raise ApiError("Enter an amount greater than $0.", code="invalid_amount")
+            raise ApiError(
+                "Enter an amount greater than $0.", code="invalid_amount", field="amount_cents"
+            )
         if amount > MAX_ORDER_CENTS:
-            raise ApiError("Orders are limited to $10,000,000.", code="invalid_amount")
+            raise ApiError(
+                "Orders are limited to $10,000,000.", code="invalid_amount", field="amount_cents"
+            )
     else:
-        raise ApiError("mode must be shares or dollars.")
-    reviewed_price = int_field(body, "reviewed_price_cents")
+        raise ApiError("mode must be shares or dollars.", code="invalid_order_mode", field="mode")
+    reviewed_price = int_field(body, "reviewed_price_cents", code="invalid_reviewed_quote")
     assert reviewed_price is not None
     if reviewed_price <= 0:
-        raise ApiError("reviewed_price_cents must be positive.", code="invalid_reviewed_quote")
+        raise ApiError(
+            "reviewed_price_cents must be positive.",
+            code="invalid_reviewed_quote",
+            field="reviewed_price_cents",
+        )
     try:
         reviewed_as_of = datetime.fromisoformat(str(body.get("reviewed_as_of") or ""))
     except ValueError as exc:
         raise ApiError(
             "reviewed_as_of must be the ISO timestamp from the reviewed quote.",
             code="invalid_reviewed_quote",
+            field="reviewed_as_of",
         ) from exc
     if reviewed_as_of.tzinfo is None:
-        raise ApiError("reviewed_as_of must include a timezone.", code="invalid_reviewed_quote")
+        raise ApiError(
+            "reviewed_as_of must include a timezone.",
+            code="invalid_reviewed_quote",
+            field="reviewed_as_of",
+        )
     reviewed_as_of = reviewed_as_of.astimezone(UTC)
     return ledger.OrderRequest(
         ticker, side, mode, quantity, amount, key, reviewed_price, reviewed_as_of
@@ -212,7 +229,11 @@ def activity():
         page = 1
     entry_type = request.args.get("type", "all")
     if entry_type not in {"all", "buy", "sell", "deposit"}:
-        raise ApiError("type must be one of all, buy, sell, deposit.")
+        raise ApiError(
+            "type must be one of all, buy, sell, deposit.",
+            code="invalid_activity_type",
+            field="type",
+        )
     return jsonify(ledger.activity(g.user, page, entry_type=entry_type))
 
 

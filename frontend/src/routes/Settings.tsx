@@ -83,10 +83,10 @@ export function SettingsPage() {
       setEmailState({kind: 'success', text: 'Email updated.'});
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Email could not be updated.';
-      if (error instanceof ApiError && error.code === 'invalid_password') {
+      if (error instanceof ApiError && error.code === 'incorrect_password') {
         setEmailErrors({password: message});
         focusNamedField('email-current-password');
-      } else if (error instanceof ApiError && (error.code === 'email_taken' || message.toLowerCase().includes('email'))) {
+      } else if (error instanceof ApiError && (error.code === 'email_taken' || error.field === 'email')) {
         setEmailErrors({email: message});
         focusNamedField('new-email');
       } else {
@@ -109,10 +109,10 @@ export function SettingsPage() {
       setPasswordState({kind: 'success', text: 'Password updated. Other sessions were signed out.'});
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Password could not be updated.';
-      if (error instanceof ApiError && error.code === 'invalid_password') {
+      if (error instanceof ApiError && error.code === 'incorrect_password') {
         setPasswordErrors({current: message});
         focusNamedField('current-password');
-      } else if (message.toLowerCase().includes('password')) {
+      } else if (error instanceof ApiError && (error.field === 'new_password' || error.code === 'invalid_password')) {
         setPasswordErrors({next: message});
         focusNamedField('new-password');
       } else {
@@ -163,7 +163,7 @@ export function SettingsPage() {
       clearUser();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Account could not be deleted.';
-      if (error instanceof ApiError && error.code === 'invalid_password') {
+      if (error instanceof ApiError && error.code === 'incorrect_password') {
         setDeletePasswordError(message);
         focusNamedField('delete-current-password');
       } else {

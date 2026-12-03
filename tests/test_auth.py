@@ -207,3 +207,43 @@ def test_registration_rejects_delete_control_in_display_name(client):
         json={"email": "del@example.com", "password": PASSWORD, "display_name": "bad\x7fname"},
     )
     assert r.status_code == 400
+
+
+def test_validation_errors_expose_stable_codes_and_fields(client, user):
+    client.application.config["RATE_LIMIT_REGISTRATION_PER_IP"] = 100
+    bad_email = register(client, email="bad")
+    assert bad_email.json["code"] == "invalid_email"
+    assert bad_email.json["field"] == "email"
+
+    weak_password = register(client, email="new@example.com", password="short")
+    assert weak_password.json["code"] == "invalid_password"
+    assert weak_password.json["field"] == "password"
+
+    bad_name = register(client, email="name@example.com", display_name="bad\x7fname")
+    assert bad_name.json["code"] == "invalid_display_name"
+    assert bad_name.json["field"] == "display_name"
+
+    bad_cash = register(client, email="cash@example.com", cash=5)
+    assert bad_cash.json["code"] == "invalid_starting_cash"
+    assert bad_cash.json["field"] == "starting_cash_cents"
+
+    wrong_current = client.post(
+        "/api/v2/account/password",
+        json={"current_password": "wrong", "new_password": "another-password"},
+    )
+    assert wrong_current.status_code == 403
+    assert wrong_current.json["code"] == "incorrect_password"
+    assert wrong_current.json["field"] == "current_password"
+
+    weak_new = client.post(
+        "/api/v2/account/password",
+        json={"current_password": PASSWORD, "new_password": "short"},
+    )
+    assert weak_new.json["code"] == "invalid_password"
+    assert weak_new.json["field"] == "new_password"
+
+    bad_new_email = client.post(
+        "/api/v2/account/email", json={"current_password": PASSWORD, "email": "bad"}
+    )
+    assert bad_new_email.json["code"] == "invalid_email"
+    assert bad_new_email.json["field"] == "email"

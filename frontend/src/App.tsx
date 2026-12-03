@@ -3,7 +3,7 @@ import {BrowserRouter, Navigate, Route, Routes, useLocation} from 'react-router'
 import {AuthProvider, useAuth} from './auth';
 import {PortfolioProvider} from './portfolio';
 import {AppLayout} from './components/AppLayout';
-import {LoadingBlock} from './components/States';
+import {ErrorBlock, LoadingBlock} from './components/States';
 
 const SignInPage = lazy(() => import('./routes/Auth').then(module => ({default: module.SignInPage})));
 const SignUpPage = lazy(() => import('./routes/Auth').then(module => ({default: module.SignUpPage})));
@@ -62,13 +62,20 @@ function RouteOrientation() {
 }
 
 function ProtectedApp() {
-  const {user, checked} = useAuth();
+  const {user, checked, error, retryBootstrap} = useAuth();
   const location = useLocation();
 
   if (!checked) {
     return (
       <main className="boot-screen">
         <LoadingBlock lines={3} />
+      </main>
+    );
+  }
+  if (!user && error) {
+    return (
+      <main className="boot-screen">
+        <ErrorBlock error={new Error(`Could not check your session. ${error}`)} onRetry={retryBootstrap} />
       </main>
     );
   }

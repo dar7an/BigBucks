@@ -1,4 +1,4 @@
-import {createContext, useContext, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {api, type User} from './api';
 
 type AuthContextValue = {
@@ -9,6 +9,7 @@ type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName: string, startingCashCents: number) => Promise<void>;
   logout: () => Promise<void>;
+  retryBootstrap: () => void;
   setUser: (user: User) => void;
   clearUser: () => void;
 };
@@ -20,27 +21,32 @@ export function AuthProvider({children}: {children: ReactNode}) {
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState('');
   const [passwordResetAvailable, setPasswordResetAvailable] = useState(false);
+  const bootstrapRequest = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    api.me()
+  const bootstrap = useCallback(() => {
+    const requestId = ++bootstrapRequest.current;
+    setChecked(false);
+    setError('');
+    return api.me()
       .then(result => {
-        if (!active) return;
+        if (requestId !== bootstrapRequest.current) return;
         setUserState(result.user);
         setPasswordResetAvailable(result.password_reset_available);
         setError('');
       })
       .catch((err: unknown) => {
-        if (!active) return;
+        if (requestId !== bootstrapRequest.current) return;
         setError(err instanceof Error ? err.message : 'Could not load your session.');
       })
       .finally(() => {
-        if (active) setChecked(true);
+        if (requestId === bootstrapRequest.current) setChecked(true);
       });
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    const initialBootstrap = window.setTimeout(() => void bootstrap(), 0);
+    return () => window.clearTimeout(initialBootstrap);
+  }, [bootstrap]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -51,6 +57,7 @@ export function AuthProvider({children}: {children: ReactNode}) {
       async signIn(email, password) {
         const result = await api.login({email, password});
         setUserState(result.user);
+        setError('');
       },
       async signUp(email, password, displayName, startingCashCents) {
         const result = await api.register({
@@ -60,15 +67,17 @@ export function AuthProvider({children}: {children: ReactNode}) {
           starting_cash_cents: startingCashCents,
         });
         setUserState(result.user);
+        setError('');
       },
       async logout() {
         await api.logout();
         setUserState(null);
       },
+      retryBootstrap: () => void bootstrap(),
       setUser: setUserState,
       clearUser: () => setUserState(null),
     }),
-    [user, checked, error, passwordResetAvailable],
+    [user, checked, error, passwordResetAvailable, bootstrap],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

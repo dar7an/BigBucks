@@ -15,7 +15,9 @@ from .auth_routes import clean_display_name, user_json, validate_starting_cash
 
 def _require_password(body: dict) -> None:
     if not auth.verify_password(g.user, str(body.get("current_password") or "")):
-        raise ApiError("Current password is incorrect.", 403, "invalid_password")
+        raise ApiError(
+            "Current password is incorrect.", 403, "incorrect_password", "current_password"
+        )
 
 
 @bp.patch("/account")
@@ -36,7 +38,9 @@ def change_email():
     _require_password(body)
     email = normalize_email(body.get("email"))
     if not valid_email(email):
-        raise ApiError("Enter an email address like name@example.com.")
+        raise ApiError(
+            "Enter an email address like name@example.com.", code="invalid_email", field="email"
+        )
     db = get_session()
     g.user.email = email
     try:
@@ -55,7 +59,7 @@ def change_password():
     new = str(body.get("new_password") or "")
     message = password_error(new)
     if message:
-        raise ApiError(message)
+        raise ApiError(message, code="invalid_password", field="new_password")
     db = get_session()
     g.user.password_hash = auth.hash_password(new)
     auth.revoke_other_sessions(g.user.id, auth.current_session_hash())
@@ -69,7 +73,7 @@ def reset_portfolio():
     body = json_body()
     if body.get("confirm") is not True:
         raise ApiError('Send "confirm": true to reset your portfolio.')
-    starting = int_field(body, "starting_cash_cents", required=False)
+    starting = int_field(body, "starting_cash_cents", required=False, code="invalid_starting_cash")
     starting = validate_starting_cash(
         starting if starting is not None else g.user.starting_cash_cents
     )

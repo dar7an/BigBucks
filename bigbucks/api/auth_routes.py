@@ -31,7 +31,9 @@ def validate_starting_cash(value: int) -> int:
     if not MIN_STARTING_CASH_CENTS <= value <= MAX_STARTING_CASH_CENTS:
         raise ApiError(
             f"Starting cash must be between ${MIN_STARTING_CASH_CENTS // 100:,} and "
-            f"${MAX_STARTING_CASH_CENTS // 100:,}."
+            f"${MAX_STARTING_CASH_CENTS // 100:,}.",
+            code="invalid_starting_cash",
+            field="starting_cash_cents",
         )
     return value
 
@@ -40,7 +42,7 @@ def clean_display_name(raw: object) -> str | None:
     name = str(raw or "").strip()
     message = display_name_error(name)
     if message:
-        raise ApiError(message)
+        raise ApiError(message, code="invalid_display_name", field="display_name")
     return name or None
 
 
@@ -72,12 +74,14 @@ def register():
     email = normalize_email(body.get("email"))
     password = str(body.get("password") or "")
     if not valid_email(email):
-        raise ApiError("Enter an email address like name@example.com.")
+        raise ApiError(
+            "Enter an email address like name@example.com.", code="invalid_email", field="email"
+        )
     message = password_error(password)
     if message:
-        raise ApiError(message)
+        raise ApiError(message, code="invalid_password", field="password")
     display_name = clean_display_name(body.get("display_name"))
-    starting = int_field(body, "starting_cash_cents", required=False)
+    starting = int_field(body, "starting_cash_cents", required=False, code="invalid_starting_cash")
     starting = validate_starting_cash(
         starting if starting is not None else int(current_app.config["DEFAULT_STARTING_CASH_CENTS"])
     )
@@ -136,7 +140,9 @@ def request_password_reset():
         return error("Password reset by email is not available.", 503, "reset_unavailable")
     email = normalize_email(json_body().get("email"))
     if not valid_email(email):
-        raise ApiError("Enter an email address like name@example.com.")
+        raise ApiError(
+            "Enter an email address like name@example.com.", code="invalid_email", field="email"
+        )
     email_id = auth.email_throttle_id(email)
     ip = auth.client_ip()
     retries = [
@@ -184,7 +190,7 @@ def confirm_password_reset():
     password = str(body.get("password") or "")
     message = password_error(password)
     if message:
-        raise ApiError(message)
+        raise ApiError(message, code="invalid_password", field="password")
     if not token or len(token) > 128 or auth.consume_reset_token(token, password) is None:
         return error("This reset link is invalid or has expired.", 400, "invalid_token")
     return jsonify({"ok": True})

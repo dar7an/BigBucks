@@ -14,18 +14,30 @@ bp = Blueprint("api_v2", __name__, url_prefix="/api/v2")
 
 
 class ApiError(Exception):
-    def __init__(self, message: str, status: int = 400, code: str = "invalid_request"):
+    def __init__(
+        self,
+        message: str,
+        status: int = 400,
+        code: str = "invalid_request",
+        field: str | None = None,
+    ):
         super().__init__(message)
-        self.message, self.status, self.code = message, status, code
+        self.message, self.status, self.code, self.field = message, status, code, field
 
 
 @bp.errorhandler(ApiError)
 def _api_error(exc: ApiError):
-    return jsonify({"error": exc.message, "code": exc.code}), exc.status
+    payload = {"error": exc.message, "code": exc.code}
+    if exc.field:
+        payload["field"] = exc.field
+    return jsonify(payload), exc.status
 
 
-def error(message: str, status: int = 400, code: str = "invalid_request"):
-    return jsonify({"error": message, "code": code}), status
+def error(message: str, status: int = 400, code: str = "invalid_request", field: str | None = None):
+    payload = {"error": message, "code": code}
+    if field:
+        payload["field"] = field
+    return jsonify(payload), status
 
 
 def json_body() -> dict[str, Any]:
@@ -71,14 +83,16 @@ def enforce_rate_limit(scope: str, user_limit: int, ip_limit: int) -> Any | None
     return None
 
 
-def int_field(body: dict[str, Any], name: str, *, required: bool = True) -> int | None:
+def int_field(
+    body: dict[str, Any], name: str, *, required: bool = True, code: str = "invalid_field"
+) -> int | None:
     value = body.get(name)
     if value is None:
         if required:
-            raise ApiError(f"{name} is required.")
+            raise ApiError(f"{name} is required.", code=code, field=name)
         return None
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ApiError(f"{name} must be an integer number of cents.")
+        raise ApiError(f"{name} must be an integer number of cents.", code=code, field=name)
     return value
 
 

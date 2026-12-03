@@ -95,7 +95,7 @@ export function SignUpPage() {
       if (err instanceof ApiError && err.code === 'email_taken') {
         setEmailError(message);
         focusNamedField('email');
-      } else if (message.toLowerCase().includes('password')) {
+      } else if (err instanceof ApiError && (err.field === 'password' || err.code === 'invalid_password')) {
         setPasswordError(message);
         focusNamedField('new-password');
       } else {
