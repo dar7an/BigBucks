@@ -10,7 +10,7 @@ const MobileNavMenu = lazy(() => import('./MobileNavMenu'));
 const navItems = [
   {to: '/', label: 'Overview', end: true},
   {to: '/markets', label: 'Markets'},
-  {to: '/activity', label: 'Activity'},
+  {to: '/activity', label: 'Ledger'},
   {to: '/settings', label: 'Settings'},
 ];
 

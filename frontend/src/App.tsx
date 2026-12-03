@@ -21,7 +21,7 @@ export function titleForPath(pathname: string) {
     const ticker = decodeURIComponent(pathname.slice('/markets/'.length).split('/')[0] || '').toUpperCase();
     return ticker ? `${ticker} market` : 'Market';
   }
-  if (pathname === '/activity') return 'Activity';
+  if (pathname === '/activity') return 'Ledger';
   if (pathname === '/settings') return 'Settings';
   if (pathname === '/signup') return 'Create account';
   if (pathname === '/reset-password') return 'Reset password';

@@ -36,7 +36,7 @@ export function ActivityPage() {
   return (
     <>
       <PageHeader
-        eyebrow="ACTIVITY"
+        eyebrow="LEDGER"
         title="Ledger"
         meta="Append-only fills and cash movements"
         actions={<a className="button button-secondary export-link" href="/api/v2/activity/export.csv" download>Export CSV</a>}
@@ -44,10 +44,10 @@ export function ActivityPage() {
       <section className="panel table-panel" aria-labelledby="activity-table-title">
         <div className="section-heading-row activity-controls">
           <div>
-            <h2 id="activity-table-title">Activity</h2>
-            <p className="section-subtitle">Server-filtered activity, paged 50 rows at a time.</p>
+            <h2 id="activity-table-title">Ledger entries</h2>
+            <p className="section-subtitle">Server-filtered ledger entries, paged 50 rows at a time.</p>
           </div>
-          <Segmented label="Activity type" value={filterOptions.some(option => option.value === filter) ? filter : 'all'} onValueChange={value => updateParams({type: value, page: 1})} options={filterOptions} />
+          <Segmented label="Ledger entry type" value={filterOptions.some(option => option.value === filter) ? filter : 'all'} onValueChange={value => updateParams({type: value, page: 1})} options={filterOptions} />
         </div>
         {activityQuery.loading && <LoadingBlock lines={4} />}
         {activityQuery.error && <ErrorBlock error={activityQuery.error} onRetry={activityQuery.reload} />}
@@ -56,7 +56,7 @@ export function ActivityPage() {
             {entries.length === 0 ? (
               <EmptyBlock>No ledger entries match this view.</EmptyBlock>
             ) : (
-              <TableScroll label="Activity ledger table">
+              <TableScroll label="Ledger entries table">
                 <table>
                   <thead>
                     <tr>
