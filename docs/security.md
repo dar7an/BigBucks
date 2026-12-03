@@ -29,9 +29,43 @@
   Links are only emailed over SMTP; the console backend is refused in
   production. Production may explicitly use `MAIL_BACKEND=disabled`, in which
   case password reset is unavailable rather than silently insecure.
-- **Headers**: CSP (`default-src 'self'`), `X-Frame-Options: DENY`,
-  `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS when secure cookies
-  are enabled, and `Cache-Control: no-store` on API responses.
+- **Headers**: enforced CSP with a per-request nonce for the Vite shell,
+  `'strict-dynamic'`/`'report-sample'` scripts, `object-src 'none'`,
+  `base-uri 'none'`, `frame-ancestors 'none'`, `form-action 'self'`,
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
+  HSTS when secure cookies are enabled, and `Cache-Control: no-store` on API
+  responses. Style elements are limited to same-origin/nonced CSS; only style
+  attributes retain `'unsafe-inline'` because ui-sdk/React use dynamic inline
+  presentation attributes. Hash-versioned static assets remain immutable.
+- **CSP reporting**: `Reporting-Endpoints` points at
+  `POST /api/v2/security-reports`. Browser reports are CSRF-exempt because they
+  cannot carry the session token, and the endpoint logs only report counts and
+  types—never document URLs, blocked URLs, samples, or raw payloads.
+- **Trusted Types rollout**: `require-trusted-types-for 'script'` is currently
+  deployed only in `Content-Security-Policy-Report-Only`, with policy creation
+  restricted by `trusted-types 'none'`. It is not enforced yet: the installed
+  React DOM 19.3.1 production client still contains raw `innerHTML` writes in
+  framework paths, and the installed ui-sdk beta contains raw `innerHTML` use in
+  its unused token-input implementation. BigBucks has no application-owned
+  dangerous sink use, but enforcement before clean real-traffic report evidence
+  could break framework paths. Promote to the enforced CSP only after runtime
+  reports are clean across representative production traffic and the dependency
+  paths are verified or avoided.
+
+Runtime verification on Chromium 156 (2026-12-03): the enforced nonce CSP
+loaded the sign-in shell, authenticated markets combobox, and AAPL market detail
+without browser security violations; ui-sdk's popup CSS was a `<style>` element
+carrying the same per-request nonce as the module script. A deliberate
+`innerHTML` probe did not throw, and Chromium logged exactly: “This document
+requires 'TrustedHTML' assignment. The policy is report-only, so the violation
+has been logged but no further action has been taken.” That proves the
+report-only trial is active; a clean synthetic smoke test alone remains
+insufficient evidence for enforcement. Chromium did not deliver the queued
+report to the local plain-HTTP endpoint during a 75-second run, so this local
+run did not prove browser-to-endpoint delivery. Direct
+`application/reports+json` POSTs to the endpoint are covered by backend tests,
+and browser delivery must be rechecked on the HTTPS deployment.
+
 - **Ledger integrity**: integer arithmetic only; a database trigger rejects
   updates to `ledger_entries`; per-user row locks serialize orders; order cash
   rounding is conservative (buy ceil, sell floor); idempotency keys are unique
