@@ -92,15 +92,23 @@ export function EmptyBlock({children, action}: {children: ReactNode; action?: Re
   );
 }
 
-export function FloatingError({error, onRetry}: {error: Error; onRetry?: () => void}) {
+export function StatusLane({children}: {children?: ReactNode}) {
+  return <div className="status-lane">{children}</div>;
+}
+
+export function StatusError({error, onRetry}: {error: Error; onRetry?: () => void}) {
   return (
-    <div className="floating-status floating-error" role="alert">
-      <span>{error.message}</span>
-      {onRetry && <button type="button" className="floating-status-action" onClick={onRetry}>Retry</button>}
+    <div className="status-message status-error" role="alert">
+      <span className="status-text">{error.message}</span>
+      {onRetry && <button type="button" className="status-action" onClick={onRetry}>Retry</button>}
     </div>
   );
 }
 
+export function PendingNote({children}: {children: ReactNode}) {
+  return <p className="status-message status-pending" role="status">{children}</p>;
+}
+
 export function StaleNote({children}: {children: ReactNode}) {
-  return <p className="floating-status floating-warning" role="status">{children}</p>;
+  return <p className="status-message status-warning" role="status">{children}</p>;
 }

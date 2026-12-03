@@ -12,7 +12,7 @@ import {
 } from '@ui-sdk/react/combobox';
 import {api} from '../api';
 import {TableScroll} from '../components/TableScroll';
-import {EmptyBlock, ErrorBlock, FloatingError, PageHeader} from '../components/States';
+import {EmptyBlock, ErrorBlock, PageHeader, PendingNote, StatusError, StatusLane} from '../components/States';
 import {useApiData, useDebouncedValue} from '../lib/use-api-data';
 
 export function MarketsPage() {
@@ -85,11 +85,13 @@ export function MarketsPage() {
           <h2 id="results-title">Results</h2>
           <span className="section-subtitle" role="status">{pending ? 'Searching' : `${results.length} shown`}</span>
         </div>
-        {pending && <p className="refresh-note" role="status">Updating results…</p>}
         {loading && !results.length && <div className="table-skeleton" role="status"><span className="sr-only">Searching.</span></div>}
-        {!loading && search.error && (hasRetainedSearchState
-          ? <FloatingError error={search.error} />
-          : <ErrorBlock error={search.error} />)}
+        <StatusLane>
+          {!loading && search.error && hasRetainedSearchState
+            ? <StatusError error={search.error} />
+            : pending && <PendingNote>Updating results…</PendingNote>}
+        </StatusLane>
+        {!loading && search.error && !hasRetainedSearchState && <ErrorBlock error={search.error} />}
         {!debouncedQuery && !search.error && <EmptyBlock>Type a ticker or company name to search supported symbols.</EmptyBlock>}
         {!loading && (!search.error || hasRetainedSearchState) && attempted && results.length === 0 && <EmptyBlock>No symbols match “{debouncedQuery}”.</EmptyBlock>}
         {!loading && results.length > 0 && (
