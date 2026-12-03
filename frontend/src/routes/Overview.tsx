@@ -91,11 +91,11 @@ export function OverviewPage() {
               <div className="section-heading-row">
                 <div>
                   <h2 id="performance-title">Performance</h2>
-                  {historyQuery.data && (
-                    <p className="section-subtitle">
-                      {signedPercent(historyQuery.data.return_pct)} portfolio · {signedPercent(historyQuery.data.benchmark_return_pct)} SPY
-                    </p>
-                  )}
+                  <p className="section-subtitle" aria-hidden={!historyQuery.data || undefined}>
+                    {historyQuery.data
+                      ? `${signedPercent(historyQuery.data.return_pct)} portfolio · ${signedPercent(historyQuery.data.benchmark_return_pct)} SPY`
+                      : '\u00a0'}
+                  </p>
                 </div>
                 <Segmented
                   label="Portfolio history range"
@@ -104,7 +104,6 @@ export function OverviewPage() {
                   options={[{value: '1m', label: '1M'}, {value: '3m', label: '3M'}, {value: '1y', label: '1Y'}, {value: 'all', label: 'All'}]}
                 />
               </div>
-              {historyQuery.loading && <div className="chart-skeleton" role="status"><span className="sr-only">Loading chart.</span></div>}
               <StatusLane>
                 {historyQuery.error && historyQuery.data
                   ? <StatusError error={historyQuery.error} onRetry={historyQuery.reload} />
@@ -112,12 +111,13 @@ export function OverviewPage() {
                     ? <PendingNote>Updating chart…</PendingNote>
                     : historyQuery.data?.stale && <StaleNote>Some historical prices are stale.</StaleNote>}
               </StatusLane>
-              {historyQuery.error && !historyQuery.data && <ErrorBlock error={historyQuery.error} onRetry={historyQuery.reload} />}
-              {!historyQuery.loading && historyQuery.data && (
-                <>
+              <div className="chart-stage">
+                {historyQuery.loading && <div className="chart-skeleton" role="status"><span className="sr-only">Loading chart.</span></div>}
+                {historyQuery.error && !historyQuery.data && <ErrorBlock error={historyQuery.error} onRetry={historyQuery.reload} />}
+                {!historyQuery.loading && historyQuery.data && (
                   <LineChart points={chartPoints} seriesNames={['Portfolio', 'SPY']} dashedSeries={[1]} ariaLabel="Portfolio value compared with the SPY benchmark" />
-                </>
-              )}
+                )}
+              </div>
             </section>
 
             <aside className="panel insight-panel" aria-labelledby="insights-title">

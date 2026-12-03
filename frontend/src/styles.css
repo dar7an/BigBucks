@@ -593,6 +593,33 @@ a.button {
 .chart-panel {
   position: relative;
   min-width: 0;
+  container-type: inline-size;
+}
+
+.chart-stage {
+  display: grid;
+  align-items: center;
+  min-height: var(--chart-stage-height, 20.5rem);
+  --chart-stage-height: 20.5rem;
+}
+
+.chart-stage > .chart-frame,
+.chart-stage > .state-block {
+  width: 100%;
+}
+
+.chart-stage > .chart-frame {
+  align-self: start;
+}
+
+.chart-stage > .chart-skeleton {
+  min-height: var(--chart-stage-height, 20.5rem);
+}
+
+@container (inline-size < 32.5rem) {
+  .chart-stage {
+    --chart-stage-height: 16.75rem;
+  }
 }
 
 .chart-frame {
@@ -738,6 +765,7 @@ a.button {
 }
 
 .insight-panel {
+  min-height: 28.25rem;
   padding: 0;
 }
 
@@ -776,7 +804,7 @@ a.button {
   align-items: center;
   min-height: 1.625rem;
   gap: 0.5rem;
-  grid-template-columns: 2.75rem 1fr 3rem;
+  grid-template-columns: 6.75rem minmax(0, 1fr) 3rem;
 }
 
 .allocation-row span:first-child,
@@ -784,6 +812,10 @@ a.button {
   font-family: var(--mono);
   font-size: 0.6875rem;
   font-weight: 500;
+}
+
+.allocation-row span:first-child {
+  overflow-wrap: anywhere;
 }
 
 .allocation-row strong {
@@ -1996,6 +2028,7 @@ dd {
   margin-bottom: 1.125rem;
 }
 
+.skeleton-text,
 .skeleton-kpi-label,
 .skeleton-kpi-value {
   width: fit-content;
@@ -2005,8 +2038,24 @@ dd {
   color: transparent;
 }
 
-.insight-skeleton {
-  min-height: 19rem;
+.segmented-skeleton {
+  flex: none;
+  width: 10.5rem;
+  min-height: 2rem;
+  border: 1px solid var(--soft);
+  border-radius: 2px;
+  background: var(--sunken);
+}
+
+.skeleton-bar,
+.skeleton-bar span {
+  background: var(--sunken);
+}
+
+@media (pointer: coarse) {
+  .segmented-skeleton {
+    min-height: 2.75rem;
+  }
 }
 
 .skeleton-positions {

@@ -60,6 +60,12 @@ export function OverviewContentSkeleton() {
     ['Day P&L', '+$0.00', null],
     ['Total P&L', '+$0.00 ', '0.00%'],
   ] as const;
+  const insights = [
+    'AAAA is the largest holding at 100.00% of invested value.',
+    '100.00% of the portfolio is cash.',
+    "AAAA is today's largest position move at +$000,000,000.00.",
+    '0 positions use stale market data.',
+  ];
   return (
     <div role="status" aria-label="Loading portfolio">
       <span className="sr-only">Loading portfolio.</span>
@@ -73,8 +79,36 @@ export function OverviewContentSkeleton() {
       </div>
       <StatusLane />
       <div className="overview-grid" aria-hidden="true">
-        <div className="chart-skeleton" />
-        <div className="rail-skeleton insight-skeleton" />
+        <section className="panel chart-panel">
+          <div className="section-heading-row">
+            <div>
+              <h2><span className="skeleton-text">Performance</span></h2>
+              <p className="section-subtitle"><span className="skeleton-text">+0.00% portfolio · +0.00% SPY</span></p>
+            </div>
+            <div className="segmented-skeleton" />
+          </div>
+          <StatusLane />
+          <div className="chart-stage">
+            <div className="chart-skeleton" />
+          </div>
+        </section>
+
+        <aside className="panel insight-panel">
+          <h2><span className="skeleton-text">Insights</span></h2>
+          <ul className="insight-list">
+            {insights.map(line => <li key={line}><span className="skeleton-text">{line}</span></li>)}
+          </ul>
+          <div className="allocation-block">
+            <h3><span className="skeleton-text">Allocation</span></h3>
+            {Array.from({length: 6}, (_, index) => (
+              <div className="allocation-row" key={index}>
+                <span className="skeleton-text">AAAA</span>
+                <span className="allocation-bar skeleton-bar" aria-hidden="true"><span style={{width: '100%'}} /></span>
+                <strong className="skeleton-text">100.00%</strong>
+              </div>
+            ))}
+          </div>
+        </aside>
       </div>
       <div className="table-skeleton skeleton-positions" aria-hidden="true" />
     </div>
